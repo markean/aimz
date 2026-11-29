@@ -2340,7 +2340,10 @@ class ImpactModel(BaseModel):
             OutputWarning: If the scenarios differ in dimension sizes or coordinate
                 labels, if they hold different posterior samples, or if the output,
                 or any site under the prior, was not drawn in both with the same key,
-                sharding strategy, and batching.
+                sharding strategy, and batching. Under the posterior, a deterministic
+                site computed from a site that prediction draws anew, such as an
+                observed site whose data are not passed, is then unpaired too, but is
+                not checked.
         """
         if output_baseline is None or output_intervention is None:
             _check_is_fitted(self)
@@ -2518,8 +2521,8 @@ class ImpactModel(BaseModel):
             warn(msg, category=OutputWarning, skip_file_prefixes=_SKIP_FILE_PREFIXES)
         out = xr.DataTree(name="root")
         out[group] = intervention - baseline
-        # The key and the batching decide the draws of the sites a call samples anew:
-        # every site under the prior, and the output otherwise
+        # The key and the batching decide the draws of the sites a call samples anew;
+        # the check covers every site under the prior, and the output otherwise
         attrs_baseline = dt_baseline[group].attrs
         attrs_intervention = dt_intervention[group].attrs
         unmatched = [
