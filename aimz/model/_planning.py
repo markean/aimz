@@ -309,7 +309,19 @@ def _plan_execution(
             # A call without return sites, as `log_likelihood`, traces its rows
             # only for a latent site whose draws do not fit one row fewer, or when
             # each device evaluates one row fewer, which would take such draws
-            shapes = shapes_at(n_obs) if return_sites else {}
+            try:
+                shapes = shapes_at(n_obs) if return_sites else {}
+            # A kernel that runs on its batches but not on all the rows at once, such
+            # as one whose subsampling plate is smaller than the input, plans untraced,
+            # unless the call passes an array or a collection of several values whole:
+            # one as long as a device's rows would pass there, every device taking it
+            # for its own rows.
+            except Exception:
+                if any(np.ndim(v) for v in (*leaves, *constants.values())) or any(
+                    len(template) > 1 for *_, template in static
+                ):
+                    raise
+                shapes = {}
             per_row = {
                 k
                 for k, v in shapes.items()
