@@ -802,11 +802,11 @@ class ImpactModel(BaseModel):
                 a site that is not a sample site of the kernel.
             NotImplementedError: If a site's prior cannot be sampled, as for an
                 improper prior, also when the site is intervened on; or, with a data
-                loader, if a return site has no observation axis, unless it is
-                intervened on or the kernel does not run on one observation fewer than
-                a device evaluates (two when it evaluates one), or if its axis-1 size
-                does not match the number of observations a device evaluates from a
-                batch.
+                loader or an array input that the kernel does not run on as a whole,
+                if a return site has no observation axis, unless it is intervened on
+                or the kernel does not run on one observation fewer than a device
+                evaluates (two when it evaluates one), or if its axis-1 size does not
+                match the number of observations a device evaluates from a batch.
 
         Warns:
             OutputWarning: If a return site is intervened on, since it comes back with
@@ -2163,7 +2163,8 @@ class ImpactModel(BaseModel):
                 being evaluated, as a site with one value per observation does not fit
                 other observations, and a site sized by a count, such as the number of
                 groups, does not fit another count.
-            NotImplementedError: With a data loader, if a return site has no
+            NotImplementedError: With a data loader, or an array input that the
+                kernel does not run on as a whole, if a return site has no
                 observation axis, unless it is intervened on or the kernel does not
                 run on one observation fewer than a device evaluates (two when it
                 evaluates one), or if its axis-1 size does not match the number of
