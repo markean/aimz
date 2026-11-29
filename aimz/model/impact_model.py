@@ -858,22 +858,19 @@ class ImpactModel(BaseModel):
             )
             obs_names = {self.param_input, *batch}
 
-        # Trace a one-row probe of the per-observation arguments, on JAX arrays as the
-        # sampling step runs the kernel; a kernel that does not run on one row, such as
-        # one whose plate needs several rows, is traced on all the rows
-        probe = {
-            k: (jnp.asarray(cast("Any", v)[:1]) if k in obs_names else v)
-            for k, v in args_bound.items()
-        }
+        # A kernel not yet traced that does not run on all the rows at once, such as
+        # one whose subsampling plate is smaller than the input, is traced on one row
+        # for this call only, so that a later call that runs on all the rows traces them
         try:
-            static = _partition(probe)[1]
-            spec = (
-                self._specs[static]
-                if static in self._specs
-                else self._build_kernel_spec(_to_jax(probe), with_output=False)
-            )
-        except Exception:
             spec = self._call_spec(args_bound)
+        except Exception:
+            spec = self._call_spec(
+                {
+                    k: (cast("Any", v)[:1] if k in obs_names else v)
+                    for k, v in args_bound.items()
+                }
+            )
+            self._specs.pop(_partition(args_bound)[1], None)
         _validate_intervention(intervention, kernel_spec=spec)
 
         requested = return_sites is not None
