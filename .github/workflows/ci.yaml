@@ -37,3 +37,6 @@ jobs:
         uses: codecov/codecov-action@v7
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
+
+      - name: Type check
+        run: uv run ty check aimz
