@@ -56,7 +56,6 @@ from aimz.utils.data._sharding import (
     _create_sharded_log_likelihood,
     _create_sharded_sampler,
     _prepare_draw_chunk,
-    _replicate,
     _sample_probe,
 )
 
@@ -379,9 +378,9 @@ class _OutputStreamer:
             batch=stream[2] if stream is not None else None,
         )
         kwargs_jax, kwargs_static = _partition(_to_jax(kwargs_extra))
-        kwargs_const = [
-            _replicate(v, sharding=self._ctx.replicated_sharding) for v in kwargs_jax
-        ]
+        kwargs_const = device_put(
+            [jnp.asarray(v) for v in kwargs_jax], device=self._ctx.replicated_sharding
+        )
         params = device_put(params or {}, device=self._ctx.replicated_sharding)
         intervention_placed = device_put(
             intervention,
@@ -547,9 +546,9 @@ class _OutputStreamer:
             batch=stream[2] if stream is not None else None,
         )
         kwargs_const, kwargs_static = _partition(kwargs_extra)
-        kwargs_const = [
-            _replicate(v, sharding=self._ctx.replicated_sharding) for v in kwargs_const
-        ]
+        kwargs_const = device_put(
+            [jnp.asarray(v) for v in kwargs_const], device=self._ctx.replicated_sharding
+        )
         params = device_put(params or {}, device=self._ctx.replicated_sharding)
         fn = self._cached_fn(
             "log_likelihood",
@@ -579,10 +578,7 @@ class _OutputStreamer:
         desc = f"Computing log-likelihood [{site}]"
         # Draw-parallel opened no observation stream
         if stream is None:
-            y = _replicate(
-                cast("ArrayLike", y),
-                sharding=self._ctx.replicated_sharding,
-            )
+            y = device_put(jnp.asarray(y), device=self._ctx.replicated_sharding)
             unread = self._recomputed(
                 unread,
                 kernel=kernel,
@@ -726,12 +722,9 @@ class _OutputStreamer:
         batch_size = cast("int", req.batch_size)
         n_chunks = -(-req.num_samples // batch_size)
         # The entry points reject data loaders under `draw`
-        x_dev = _replicate(
-            cast("ArrayLike", req.X),
-            sharding=self._ctx.replicated_sharding,
-        )
+        x_dev = device_put(jnp.asarray(req.X), device=self._ctx.replicated_sharding)
         y_dev = (
-            _replicate(y, sharding=self._ctx.replicated_sharding)
+            device_put(jnp.asarray(y), device=self._ctx.replicated_sharding)
             if y is not None
             else None
         )

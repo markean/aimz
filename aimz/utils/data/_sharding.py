@@ -43,7 +43,6 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
     from jax.sharding import Mesh, Sharding
-    from jax.typing import ArrayLike
 
 
 def _create_sharded_sampler(
@@ -305,14 +304,6 @@ def _create_sharded_log_likelihood(
         ),
         static_argnames=static,
     )
-
-
-def _replicate(arr: ArrayLike, sharding: Sharding | None) -> Array:
-    """Place an array replicated across devices, or as is on a single device."""
-    if sharding is None:
-        return jnp.asarray(arr)
-
-    return device_put(jnp.asarray(arr), device=sharding)
 
 
 def _sample_probe(
