@@ -221,6 +221,7 @@ A model logged by :func:`~aimz.mlflow.autolog` records the parameter with the tr
 
 Every server process restores the model with the same sampling key, so the processes repeat each other's draws.
 Pass an integer ``seed`` through ``params`` to set the key of a call, which makes its draws reproducible.
+MLflow ignores the seed unless the signature records it.
 Recorded in the signature like ``return_datatree``, the seed is the default of every request that does not pass its own.
 :func:`~aimz.mlflow.autolog` records ``seed`` without a default, so predictions stay unseeded unless a request sets one.
 

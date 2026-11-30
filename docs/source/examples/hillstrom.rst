@@ -65,12 +65,13 @@ Two weeks after the email was sent, three outcomes were recorded: whether the cu
 
 \
 
-The dataset contains the following 11 columns:
+The dataset contains the following 12 columns:
 
 - **Covariates** (pre-treatment customer attributes):
 
   - ``recency``: months since last purchase (integer, 1--12).
   - ``history``: total dollar value spent in the past year (continuous).
+  - ``history_segment``: dollar range that ``history`` falls in (categorical; not used in this example).
   - ``mens``: 1 if the customer purchased men's merchandise in the past year, 0 otherwise.
   - ``womens``: 1 if the customer purchased women's merchandise in the past year, 0 otherwise.
   - ``newbie``: 1 if the customer is new (first purchase within twelve months), 0 otherwise.

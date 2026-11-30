@@ -69,8 +69,8 @@ im = ImpactModel(
     inference=...,  # e.g., SVI (or MCMC)
 )
 
-# Fit model with minibatch SVI and draw posterior samples
-im.fit(X, y, trt=trt, batch_size=32, epochs=10)
+# Fit model and draw posterior samples
+im.fit_on_batch(X, y, trt=trt)
 
 # Generate posterior predictive samples
 dt = im.predict(X, trt=trt)

@@ -157,7 +157,7 @@ There are two ways to make such a kernel safe:
 
 * **Keep the observation axis whole and in order**
 
-  Train with :meth:`~aimz.ImpactModel.fit_on_batch`, or with :meth:`~aimz.ImpactModel.fit` and a ``batch_size`` that covers the whole input, as the default does.
+  Train with :meth:`~aimz.ImpactModel.fit_on_batch`, or with :meth:`~aimz.ImpactModel.fit` and a ``batch_size`` that covers the whole input, as the default does, and ``epochs`` set to the number of optimization steps.
   For the other methods, use the ``*_on_batch`` variants or pass ``shard_axis="draw"`` to the streaming methods, which then split the draws instead of the observations and require an array input.
 
 
