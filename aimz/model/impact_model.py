@@ -472,6 +472,16 @@ class ImpactModel(BaseModel):
         self._vi_result = vi_result
         self._vi_state = vi_result.state
 
+    def _params(self) -> dict[str, Array]:
+        """Return the ``param`` values and mutable state of the SVI result, if any."""
+        if self.vi_result is None:
+            return {}
+
+        return {
+            **self.vi_result.params,
+            **(getattr(self.vi_result.state, "mutable_state", None) or {}),
+        }
+
     def _bind_kernel_args(
         self,
         X: ArrayLike,
@@ -1041,10 +1051,7 @@ class ImpactModel(BaseModel):
                     rng_keys=random.split(rng_key, num=num_samples),
                     return_sites=sites,
                     samples=None,
-                    params={
-                        **self.vi_result.params,
-                        **(getattr(self.vi_result.state, "mutable_state", None) or {}),
-                    },
+                    params=self._params(),
                     intervention=None,
                     model_kwargs=kwargs,
                 ),
@@ -1324,10 +1331,7 @@ class ImpactModel(BaseModel):
                 rng_keys=random.split(rng_subkey, num=num_samples),
                 return_sites=cast("KernelSpec", self._kernel_spec).sample_sites,
                 samples=None,
-                params={
-                    **self.vi_result.params,
-                    **(getattr(self.vi_result.state, "mutable_state", None) or {}),
-                },
+                params=self._params(),
                 intervention=None,
                 model_kwargs=args_bound,
             )
@@ -1745,10 +1749,7 @@ class ImpactModel(BaseModel):
             rng_keys=random.split(rng_subkey, num=num_samples),
             return_sites=cast("KernelSpec", self._kernel_spec).sample_sites,
             samples=None,
-            params={
-                **cast("SVIRunResult", self.vi_result).params,
-                **(getattr(self._vi_state, "mutable_state", None) or {}),
-            },
+            params=self._params(),
             intervention=None,
             model_kwargs=model_kwargs,
         )
@@ -2052,13 +2053,7 @@ class ImpactModel(BaseModel):
                     if self._specs.get(_partition(args_bound)[1])
                     else frozenset(),
                 ),
-                params={
-                    **self.vi_result.params,
-                    **(getattr(self.vi_result.state, "mutable_state", None) or {}),
-                    **_to_jax(condition or {}),
-                }
-                if self.vi_result is not None
-                else _to_jax(condition or {}),
+                params={**self._params(), **_to_jax(condition or {})},
                 intervention=_to_jax(intervention or {}),
                 model_kwargs=args_bound,
             ),
@@ -2262,13 +2257,7 @@ class ImpactModel(BaseModel):
                 rng_key=rng_key,
                 group=group,
                 posterior=self.posterior,
-                params={
-                    **self.vi_result.params,
-                    **(getattr(self.vi_result.state, "mutable_state", None) or {}),
-                    **_to_jax(condition or {}),
-                }
-                if self.vi_result is not None
-                else _to_jax(condition or {}),
+                params={**self._params(), **_to_jax(condition or {})},
                 intervention=intervention,
                 unread=self._recomputed_sites(),
             ),
@@ -2963,12 +2952,7 @@ class ImpactModel(BaseModel):
                 ),
                 kernel=self.kernel,
                 posterior=self.posterior,
-                params={
-                    **self.vi_result.params,
-                    **(getattr(self.vi_result.state, "mutable_state", None) or {}),
-                }
-                if self.vi_result is not None
-                else None,
+                params=self._params(),
                 y=y,
                 unread=self._recomputed_sites(),
             ),
