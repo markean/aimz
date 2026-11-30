@@ -42,11 +42,7 @@ from aimz.utils._kwargs import (
     _split_intervention_fields,
     _to_jax,
 )
-from aimz.utils._output import (
-    _create_slice_strategy,
-    _select_write_strategy,
-    _write_loop,
-)
+from aimz.utils._output import _select_write_strategy, _write_loop
 from aimz.utils.data import ArrayLoader
 from aimz.utils.data._input_setup import (
     _prepare_batch,
@@ -687,6 +683,7 @@ class _OutputStreamer:
             req.artifact_path,
             total=len(dataloader.dataset) if known_size else None,
             batch_size=first[self._ctx.param_input].shape[0],
+            axis=1,
             dims=req.dims,
         )
         _write_loop(
@@ -763,7 +760,7 @@ class _OutputStreamer:
 
             return {s: a[:n_draws] for s, a in device_get(out).items()}
 
-        strategy = _create_slice_strategy(
+        strategy = _select_write_strategy(
             req.artifact_path,
             total=req.num_samples,
             batch_size=batch_size,

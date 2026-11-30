@@ -482,49 +482,27 @@ class _MemoryWriteStrategy(_WriteStrategy):
         return out
 
 
-def _create_slice_strategy(
-    artifact_path: Path | None,
-    *,
-    total: int,
-    batch_size: int,
-    axis: int,
-    dims: Mapping[str, Sequence[str]] | None = None,
-) -> _WriteStrategy:
-    """Return the slice-writing strategy for a known streamed-axis size.
-
-    Host memory when ``artifact_path`` is ``None``, a Zarr store otherwise.
-    """
-    if artifact_path is None:
-        return _MemoryWriteStrategy(axis=axis)
-
-    return _SliceWriteStrategy(
-        artifact_path=artifact_path,
-        total=total,
-        batch_size=batch_size,
-        axis=axis,
-        dims=dims,
-    )
-
-
 def _select_write_strategy(
     artifact_path: Path | None,
     *,
     total: int | None,
     batch_size: int,
+    axis: int,
     dims: Mapping[str, Sequence[str]] | None = None,
 ) -> _WriteStrategy:
-    """Return the observation-axis strategy for a regular loader or a generic stream.
+    """Return the strategy that fills ``axis`` of each site's destination.
 
-    A generic stream, with ``total`` unknown, appends serially: its batch boundaries
-    need not align with the Zarr chunks.
+    Host memory when ``artifact_path`` is ``None``, a Zarr store otherwise. A generic
+    stream, with ``total`` unknown, appends serially: its batch boundaries need not
+    align with the Zarr chunks.
     """
     if artifact_path is None:
-        return _MemoryWriteStrategy(axis=1)
+        return _MemoryWriteStrategy(axis=axis)
     if total is None:
         return _AppendWriteStrategy(
             artifact_path=artifact_path,
             batch_size=batch_size,
-            axis=1,
+            axis=axis,
             dims=dims,
         )
 
@@ -532,7 +510,7 @@ def _select_write_strategy(
         artifact_path=artifact_path,
         total=total,
         batch_size=batch_size,
-        axis=1,
+        axis=axis,
         dims=dims,
     )
 
