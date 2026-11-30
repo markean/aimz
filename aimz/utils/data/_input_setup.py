@@ -141,11 +141,6 @@ def _resolve_batch_size(
     return min(max(resolved - resolved % num_devices, num_devices), axis_size)
 
 
-def _fits_single_batch(axis_size: int, item_nbytes: int) -> bool:
-    """Return whether the whole axis fits :data:`MAX_BYTES` as one batch."""
-    return axis_size * item_nbytes < MAX_BYTES
-
-
 def _setup_inputs(
     *,
     X: ArrayLike | ArrayLoader | Iterable[Mapping[str, Array | np.ndarray]],
@@ -165,7 +160,7 @@ def _setup_inputs(
     Raises:
         TypeError: If ``y`` is passed with a data loader, or ``X`` is neither an array
             nor a data loader.
-        ValueError: If ``X`` or ``y`` is 0-D.
+        ValueError: If ``y`` converts to a 0-D array.
 
     Warns:
         OutputWarning: If an :class:`~aimz.utils.data.ArrayLoader` that shuffles is
@@ -173,9 +168,7 @@ def _setup_inputs(
     """
     kwargs_array, kwargs_extra = _group_kwargs(
         kwargs,
-        n_obs=(
-            np.shape(X)[0] if isinstance(X, ArrayLike) and np.ndim(X) >= 1 else None
-        ),
+        n_obs=np.shape(X)[0] if isinstance(X, ArrayLike) else None,
         forbid=(param_input, param_output),
     )
 
@@ -197,15 +190,14 @@ def _setup_inputs(
             if isinstance(X, Array) and not X.committed and X.devices() == devices
             else np.asarray(X)
         )
-        if X.ndim == 0:
-            msg = "`X` must have at least 1 dimension."
-            raise ValueError(msg)
         y = (
             y
             if y is None
             or (isinstance(y, Array) and not y.committed and y.devices() == devices)
             else np.asarray(y)
         )
+        # The callers' validation trusts the `ndim` an object reports, so one that NumPy
+        # cannot convert, such as a SciPy sparse matrix, is a 0-D object array here.
         if y is not None and y.ndim == 0:
             msg = "`y` must have at least 1 dimension."
             raise ValueError(msg)

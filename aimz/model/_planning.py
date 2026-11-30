@@ -37,7 +37,7 @@ from aimz.utils._kwargs import (
     _to_jax,
 )
 from aimz.utils.data import ArrayLoader
-from aimz.utils.data._input_setup import _fits_single_batch, _resolve_batch_size
+from aimz.utils.data._input_setup import MAX_BYTES, _resolve_batch_size
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping, Sized
@@ -168,7 +168,7 @@ def _plan_execution(
     splits = num_devices > 1 or (
         batch_size < n_obs
         if batch_size is not None
-        else not _fits_single_batch(n_obs, item_nbytes=num_samples * row_nbytes)
+        else n_obs * (num_samples * row_nbytes) >= MAX_BYTES
     )
     if shard_axis == "obs" and (coupled_sites or conditioned or local):
         if splits:
