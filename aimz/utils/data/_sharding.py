@@ -164,18 +164,16 @@ def _create_sharded_sampler(
 
         return out
 
+    static = (
+        "kernel",
+        "num_samples",
+        "return_sites",
+        "param_input",
+        "kwargs_key",
+        "kwargs_static",
+    )
     if mesh is None:
-        return partial(
-            jit,
-            static_argnames=[
-                "kernel",
-                "num_samples",
-                "return_sites",
-                "param_input",
-                "kwargs_key",
-                "kwargs_static",
-            ],
-        )(f)
+        return jit(f, static_argnames=static)
 
     # Under `draw`, `out_spec` shards only the leading axis, so a rank-1 per-draw site
     # stays valid
@@ -188,19 +186,9 @@ def _create_sharded_sampler(
         x_spec = kw_spec = PartitionSpec(axis)
         out_spec = PartitionSpec(None, axis)
 
-    return partial(
-        jit,
-        static_argnames=[
-            "kernel",
-            "num_samples",
-            "return_sites",
-            "param_input",
-            "kwargs_key",
-            "kwargs_static",
-        ],
-    )(
-        partial(
-            shard_map,
+    return jit(
+        shard_map(
+            f,
             mesh=mesh,
             in_specs=(
                 None,  # kernel
@@ -221,7 +209,8 @@ def _create_sharded_sampler(
             ),
             out_specs=out_spec,
             check_vma=False,
-        )(f),
+        ),
+        static_argnames=static,
     )
 
 
@@ -276,17 +265,9 @@ def _create_sharded_log_likelihood(
 
         return out
 
+    static = ("kernel", "param_input", "param_output", "kwargs_key", "kwargs_static")
     if mesh is None:
-        return partial(
-            jit,
-            static_argnames=[
-                "kernel",
-                "param_input",
-                "param_output",
-                "kwargs_key",
-                "kwargs_static",
-            ],
-        )(f)
+        return jit(f, static_argnames=static)
 
     (axis,) = mesh.axis_names
     # `out_spec` as in the sampler: the leading axis under `draw`, the observations
@@ -300,18 +281,9 @@ def _create_sharded_log_likelihood(
         xy_spec = kw_spec = PartitionSpec(axis)
         out_spec = PartitionSpec(None, axis)
 
-    return partial(
-        jit,
-        static_argnames=[
-            "kernel",
-            "param_input",
-            "param_output",
-            "kwargs_key",
-            "kwargs_static",
-        ],
-    )(
-        partial(
-            shard_map,
+    return jit(
+        shard_map(
+            f,
             mesh=mesh,
             in_specs=(
                 None,  # kernel
@@ -330,7 +302,8 @@ def _create_sharded_log_likelihood(
             ),
             out_specs=out_spec,
             check_vma=False,
-        )(f),
+        ),
+        static_argnames=static,
     )
 
 
