@@ -59,7 +59,7 @@ The output below shows an example :external:class:`xarray.DataTree` illustrating
     import logging
 
     import jax
-    from aimz.model import ImpactModel
+    from aimz import ImpactModel
     import jax.numpy as jnp
     import numpyro
     import numpyro.distributions as dist
@@ -130,7 +130,7 @@ For example, this can be used as a pipeline hook after a run to clean up all tem
 
 Example::
 
-    from aimz.model import ImpactModel
+    from aimz import ImpactModel
 
     # Create multiple instances and write to temporary directories
     im1 = ImpactModel(...)
