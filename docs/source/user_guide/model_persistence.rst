@@ -4,12 +4,6 @@ Model Persistence
 .. meta::
    :description: Saving a fitted model with cloudpickle and loading it later for prediction or continued training.
 
-.. image:: https://colab.research.google.com/assets/colab-badge.svg
-    :target: https://colab.research.google.com/github/markean/aimz/blob/main/docs/notebooks/model_persistence.ipynb
-    :alt: Open In Colab
-
-\
-
 Model persistence allows you to save a trained model to disk and reload it later for inference or continued training.
 This documentation shows how to serialize and deserialize an :class:`~aimz.ImpactModel` instance using `cloudpickle <https://pypi.org/project/cloudpickle/>`__, which extends the standard ``pickle`` module to handle a wide range of Python objects, including closures and local functions.
 An alternative is `dill <https://pypi.org/project/dill/>`__, which offers similar functionality.

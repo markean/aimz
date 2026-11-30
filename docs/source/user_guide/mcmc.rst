@@ -4,12 +4,6 @@ MCMC Support
 .. meta::
    :description: Fitting with NumPyro MCMC through the same interface, and how the chains appear in the outputs.
 
-.. image:: https://colab.research.google.com/assets/colab-badge.svg
-    :target: https://colab.research.google.com/github/markean/aimz/blob/main/docs/notebooks/mcmc.ipynb
-    :alt: Open In Colab
-
-\
-
 While aimz is primarily designed around variational inference and predictive sampling, it also provides support for MCMC methods via the `NumPyro backend <https://num.pyro.ai/en/stable/mcmc.html#numpyro.infer.mcmc.MCMC>`__, using the same aimz interface (e.g., :meth:`~aimz.ImpactModel.fit_on_batch` and :meth:`~aimz.ImpactModel.predict_on_batch`).
 This enables users to apply MCMC to more complex models where variational inference may be less effective and dataset sizes are relatively small.
 

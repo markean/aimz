@@ -11,7 +11,7 @@ Rules for working in this repository that are not enforced by tooling. For aimz 
 
 - Tests: `pytest tests`. The suite runs on three host CPU devices, configured in `tests/conftest.py`. To run one method's tests: `pytest tests/test_<method>.py`.
 - Lint and format: `ruff check .` and `ruff format --check .`; Ruff selects all rules.
-- Types: `ty check aimz`; keep it clean. Tests and notebooks are not checked.
+- Types: `ty check aimz`; keep it clean. Tests are not checked.
 - Docs: `make -C docs html` with the `docs` extra. `.. jupyter-execute::` cells run at build time, so keep them small and offline.
 
 ## Git and releases

@@ -118,27 +118,12 @@ per-file-ignores = { "aimz/model/_core.py" = [
     "PLR0917", # too-many-positional-arguments
 ], "docs*" = [
     "A001", # builtin-variable-shadowing
-    "F401", # unused-import
-], "docs/notebooks*" = [
-    "CPY001", # missing-copyright-notice
 ], "tests*" = [
     "ARG001", # unused-function-argument
     "S101",   # assert
     "SLF001", # private-member-access
 ], "paper*" = [
     "INP001", # implicit-namespace-package
-], "*.ipynb" = [
-    "ERA001", # commented-out-code
-    "T201",   # print
-    "PD011",  # pandas-use-of-dot-values
-    "PD901",  # pandas-df-variable-name
-    "D101",   # undocumented-public-class
-    "D102",   # undocumented-public-method
-    "D103",   # undocumented-public-function
-    "D107",   # undocumented-public-init
-    "D417",   # undocumented-param
-    "S101",   # assert
-    "F811",   # redefined-while-unused
 ] }
 pydocstyle = { convention = "google" }
 pylint = { max-args = 10 }
