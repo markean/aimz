@@ -33,7 +33,6 @@ repos:
     rev: v1.5.0
     hooks:
       - id: detect-secrets
-        args: [--exclude-files, ".*\\.ipynb"]
 
   - repo: https://github.com/astral-sh/ruff-pre-commit
     # Ruff version.
@@ -45,7 +44,7 @@ repos:
         args: [--fix, --config=pyproject.toml]
       # Run the formatter.
       - id: ruff-format
-        types_or: [python, pyi, jupyter, markdown]
+        types_or: [python, pyi, markdown]
 
   - repo: https://github.com/astral-sh/uv-pre-commit
     # uv version.

@@ -4,12 +4,6 @@ Explicit Sampling
 .. meta::
    :description: The explicit sampling methods: prior predictive, posterior, and posterior predictive sampling, and the trees they return.
 
-.. image:: https://colab.research.google.com/assets/colab-badge.svg
-    :target: https://colab.research.google.com/github/markean/aimz/blob/main/docs/notebooks/sampling.ipynb
-    :alt: Open In Colab
-
-\
-
 aimz provides three sets of explicit sampling methods from the :class:`~aimz.ImpactModel` class, similar to `PyMC samplers <https://www.pymc.io/projects/docs/en/stable/api/samplers.html>`__:
 
 1. **Prior Predictive Sampling**: :meth:`~aimz.ImpactModel.sample_prior_predictive_on_batch` and :meth:`~aimz.ImpactModel.sample_prior_predictive`.
