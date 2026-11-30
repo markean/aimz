@@ -165,7 +165,7 @@ Training
 --------
 
 The :meth:`~aimz.ImpactModel.fit` method performs minibatch SVI updates.
-Unlike :meth:`~aimz.ImpactModel.fit_on_batch`, it processes data in batches of ``batch_size`` over multiple ``epochs``, updating the variational parameters according to the configured optimization strategy.
+Unlike :meth:`~aimz.ImpactModel.fit_on_batch`, it processes data in batches of ``batch_size`` for ``epochs`` passes over the data, updating the variational parameters according to the configured optimization strategy.
 After optimization, it draws ``num_samples`` posterior samples from the fitted guide.
 We use 100 samples here for illustration; more samples would tighten the posterior estimates.
 

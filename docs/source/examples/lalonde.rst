@@ -88,7 +88,7 @@ The outcome is earnings in 1978 (``re78``), measured in thousands of dollars.
 
 \
 
-The dataset contains the following columns:
+This example uses the following columns:
 
 - **Covariates** (pre-treatment):
 
