@@ -104,7 +104,6 @@ per-file-ignores = { "aimz/model/_core.py" = [
     "PLR0913", # too-many-arguments
     "PLR0915", # too-many-statements
 ], "aimz/mlflow*" = [
-    "ANN202",  # missing-return-type-private-function
     "ARG001",  # unused-function-argument
     "BLE001",  # blind-except
     "PLR0913", # too-many-arguments
