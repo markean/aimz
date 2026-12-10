@@ -40,9 +40,20 @@ _slice_rows = jit(lax.dynamic_slice_in_dim, static_argnums=2)
 class ArrayLoader:
     """Data loader yielding mappings of named arrays.
 
-    Shuffling advances ``rng_key`` on each iteration. Without shuffling, a NumPy batch
-    is a view of the data, so writing into it changes the dataset. Model methods handle
-    device placement and any padding required for sharding.
+    With ``shuffle``, each pass draws a new order and advances ``rng_key``. Without it,
+    a NumPy batch is a view of the data, so writing into it changes the dataset. Model
+    methods handle device placement and any padding required for sharding.
+
+    Examples:
+        >>> import numpy as np
+        >>> from jax import random
+        >>> from aimz.utils.data import ArrayDataset, ArrayLoader
+        >>> dataset = ArrayDataset(X=np.zeros((10, 2)), y=np.zeros(10))
+        >>> loader = ArrayLoader(dataset, random.key(0), batch_size=4, shuffle=True)
+        >>> [batch["X"].shape for batch in loader]
+        [(4, 2), (4, 2), (2, 2)]
+        >>> len(loader)
+        3
     """
 
     def __init__(

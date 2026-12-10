@@ -53,13 +53,10 @@ def _create_sharded_sampler(
 ) -> Callable:
     """Create a jitted predictive sampler, sharded over ``mesh`` if any.
 
-    ``"obs"`` shards the input and the per-observation keyword arguments and
-    replicates the posterior; ``"draw"`` shards the pre-split per-draw keys and the
-    posterior and replicates the input. The function takes the kernel, the draw count
-    (per device under ``"draw"``), the key or keys, the return sites, the samples, the
-    params, the intervention, the input parameter name, the per-observation keyword
-    names, the static constants, the input, and then the per-observation arrays and
-    the array leaves of the constants.
+    ``"obs"`` shards the input and per-observation keyword arguments and replicates
+    the posterior; ``"draw"`` shards the pre-split per-draw keys and the posterior and
+    replicates the input. After ``X``, the function takes the per-observation arrays,
+    then the array leaves of the constants.
     """
     draws = shard_axis == "draw"
     axis = None
@@ -80,7 +77,7 @@ def _create_sharded_sampler(
         X: Array,
         *args: object,
     ) -> dict[str, Array]:
-        # Under `obs` each device folds its index into the key before splitting it
+        # Under `obs` each device folds its index into the key, so their draws differ
         if draws:
             rng_keys = rng_key
         else:
@@ -114,12 +111,11 @@ def _create_sharded_sampler(
             )
 
         out = run(X, args[:n])
-        # Checked at trace time, so every device count raises the same error, and a
+        # Checked at trace time, so every device count raises the same error and a
         # warm call pays nothing
         if not draws:
-            # A site that keeps its size on one row fewer, or on two rows for a single
-            # row, such as a global site as long as a device's rows, has no observation
-            # axis
+            # A site whose axis 1 keeps its size on another row count (one fewer, or two
+            # for one row) has no observation axis, even if it matches the device's rows
             rows = X.shape[0] - 1 or 2
             try:
                 other = eval_shape(
@@ -129,12 +125,12 @@ def _create_sharded_sampler(
                         (X, args[:n]),
                     ),
                 )
-            # A kernel that does not run on other rows, such as one whose plate size is
-            # a fixed count, keeps the size check alone
+            # A kernel that fails on another row count, as with a fixed plate size,
+            # gets only the size check
             except Exception:
                 other = {}
-            # An intervened site records its free copy, which can hold the posterior's
-            # rows, so it keeps the size check alone too
+            # An intervened site gets only the size check too: it records its free copy,
+            # which can hold the posterior's rows
             intervened = {
                 *intervention,
                 *_split_intervention_fields(dict.fromkeys(kwargs_key))[1],
@@ -222,10 +218,8 @@ def _create_sharded_log_likelihood(
     """Create a jitted log-likelihood function, sharded over ``mesh`` if any.
 
     ``"obs"`` shards the input, the output, and the per-observation keyword arguments
-    and replicates the posterior; ``"draw"`` the reverse. The function takes the
-    kernel, the samples, the params, the input and output parameter names, the
-    per-observation keyword names, the static constants, the input, the output, and
-    then the per-observation arrays and the array leaves of the constants.
+    and replicates the posterior; ``"draw"`` the reverse. After ``y``, the function
+    takes the per-observation arrays, then the array leaves of the constants.
     """
     draws = shard_axis == "draw"
 
@@ -269,8 +263,7 @@ def _create_sharded_log_likelihood(
         return jit(f, static_argnames=static)
 
     (axis,) = mesh.axis_names
-    # `out_spec` as in the sampler: the leading axis under `draw`, the observations
-    # under `obs`
+    # `out_spec` as in the sampler
     if draws:
         samples_spec = PartitionSpec(axis)
         xy_spec = kw_spec = PartitionSpec()

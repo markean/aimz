@@ -12,7 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Module for handling output files."""
+"""Streamed writing of per-site output to a Zarr store or host memory."""
 
 from __future__ import annotations
 
@@ -57,8 +57,7 @@ if TYPE_CHECKING:
     from zarr.core.array_spec import ArrayConfigParams
 
 
-# Compute steps in flight in `_write_loop`: the next step is dispatched before the
-# previous one is collected, and each holds one output chunk on device
+# Compute steps in flight, each holding one output chunk on device
 _PIPELINE_DEPTH = 2
 # Ceiling on the items queued plus being written; a deeper queue adds no throughput
 _QUEUE_SIZE_MAX = 16
@@ -66,8 +65,8 @@ _QUEUE_SIZE_MAX = 16
 _WRITER_COUNT_MAX = 8
 # `max_writers` of a strategy that imposes no limit of its own
 _WRITER_COUNT_UNBOUNDED = 2**31 - 1
-# Every chunk is written, even one holding only the fill value, so a chunk missing on
-# read means the artifact was removed, which `_zarr_to_datatree` reports as an error.
+# Write fill-value-only chunks too, so a chunk missing on read means a removed
+# artifact, which `_zarr_to_datatree` reports as an error
 _ARRAY_CONFIG: ArrayConfigParams = {"write_empty_chunks": True}
 
 
@@ -76,7 +75,7 @@ def _iter_pipelined(
     dispatch: Callable[[object], object],
     finalize: Callable[[object], dict[str, np.ndarray]],
 ) -> Generator[dict[str, np.ndarray], None, None]:
-    """Dispatch up to :data:`_PIPELINE_DEPTH` items ahead and finalize them in order.
+    """Keep up to :data:`_PIPELINE_DEPTH` items dispatched and finalize them in order.
 
     JAX dispatch returns before the computation ends, so the device computes the next
     item while the consumer writes the previous one.
@@ -96,7 +95,7 @@ def _iter_pipelined(
 
 @dataclass(frozen=True)
 class _StreamPlan:
-    """Writer-pool sizing for one streamed write: pool size and shared queue depth."""
+    """Writer-pool size and shared queue depth for one streamed write."""
 
     n_writers: int
     queue_size: int
@@ -109,8 +108,8 @@ def _determine_writer_count(
 ) -> int:
     """Return the writer-thread count for a stream.
 
-    The request, or the CPU count capped by :data:`_WRITER_COUNT_MAX`, bounded by the
-    strategy's ``max_writers`` and the item count, and floored at one.
+    Uses ``requested``, or else the CPU count up to :data:`_WRITER_COUNT_MAX`, capped
+    by ``max_writers`` and ``num_items``, and at least one.
     """
     auto = min(cpu_count() or 1, _WRITER_COUNT_MAX)
     n = auto if requested is None else requested
@@ -129,9 +128,8 @@ def _plan_writers(
 ) -> _StreamPlan:
     """Plan the writer pool and the depth of its shared queue.
 
-    The items in flight on the host, plus the batches a memory store keeps, stay within
-    the memory available at planning time; the pool never exceeds the strategy's
-    ceiling, the item count, or what that memory can feed.
+    Both are capped so the items in flight on the host, plus the batches a memory store
+    keeps, fit in the memory available at planning time, though never below one.
 
     Args:
         max_writers: The write strategy's ceiling on concurrent writers.
@@ -153,8 +151,7 @@ def _plan_writers(
             "to write it out instead."
         )
         warn(msg, category=PerformanceWarning, skip_file_prefixes=_SKIP_FILE_PREFIXES)
-    # Headroom in batches beyond the pipeline's steps and the kept batches, not clamped
-    # by `n_items`
+    # Headroom in batches beyond the pipeline's steps and the kept batches
     mem_batches = (available - resident) // max(1, item_nbytes) - _PIPELINE_DEPTH
     mem_slots = mem_batches * n_sites
     n_writers = max(
@@ -200,11 +197,11 @@ def _validate_streamed_axis_size(
     axis: int,
     chunk_size: int,
 ) -> None:
-    """Raise unless a site emits the streamed axis at the batch size.
+    """Check that a site emits the streamed axis at the batch size.
 
     Raises:
-        NotImplementedError: If the site has no streamed axis, or its size does not
-            match ``chunk_size``.
+        NotImplementedError: If the site lacks the streamed axis or its size is not
+            ``chunk_size``.
     """
     if arr.ndim <= axis or arr.shape[axis] != chunk_size:
         requirement = "the input batch size" if axis == 1 else "the draw chunk size"
@@ -232,8 +229,8 @@ def _create_site_array(
 ) -> None:
     """Create a site's Zarr array, sized ``total`` and chunked by ``chunk`` on ``axis``.
 
-    ``total`` is zero for append-style growth. The leading axis is the draw axis, so
-    the dimension names are ``("draw", *dims)``.
+    ``total`` is zero for append-style growth. The leading axis is named ``draw`` and
+    ``dims`` names the rest.
     """
     shape = list(arr.shape)
     shape[axis] = total
@@ -250,10 +247,10 @@ def _create_site_array(
 
 
 class _WriteStrategy(Protocol):
-    """How a batch of per-site samples is created and queued for writing.
+    """How each site's destination is created and its batches queued and written.
 
-    A strategy fills one axis of each site's destination batch by batch, ``axis=0`` the
-    draws and ``axis=1`` the observations, and owns where the results land.
+    A strategy fills one axis of each site's destination, ``axis=0`` the draws or
+    ``axis=1`` the observations, and owns where the results land.
     """
 
     @property
@@ -287,8 +284,8 @@ class _WriteStrategy(Protocol):
 class _AppendWriteStrategy(_WriteStrategy):
     """Grow each site's Zarr array by appending batches along the streamed axis.
 
-    Needs no size up front, so it serves generic data loaders. Appends change the
-    array's length, so a single writer consumes them in order.
+    Needs no size up front, so it serves streams of unknown length. Appends are
+    order-sensitive, so a single writer consumes them.
     """
 
     def __init__(
@@ -347,8 +344,9 @@ class _AppendWriteStrategy(_WriteStrategy):
 class _SliceWriteStrategy(_WriteStrategy):
     """Write each batch into its slice of a preallocated Zarr array.
 
-    Needs the streamed-axis size up front, and every batch must emit that axis at the
-    batch size, so the slices tile it; the first batch is checked.
+    Needs the streamed-axis size up front. Batches before the last must span the batch
+    size on that axis so the slices tile the chunks. Only a site's first batch is
+    checked.
     """
 
     def __init__(
@@ -391,8 +389,7 @@ class _SliceWriteStrategy(_WriteStrategy):
         """Preallocate the arrays of the sites not yet seen, checking their batch size.
 
         Raises:
-            NotImplementedError: If a site's streamed-axis size differs from the batch
-                size.
+            NotImplementedError: If a site's streamed-axis size is not the batch size.
         """
         names = _group_dims(
             {site: arr.shape[1:] for site, arr in site_arrays.items()},
@@ -492,9 +489,9 @@ def _select_write_strategy(
 ) -> _WriteStrategy:
     """Return the strategy that fills ``axis`` of each site's destination.
 
-    Host memory when ``artifact_path`` is ``None``, a Zarr store otherwise. A generic
-    stream, with ``total`` unknown, appends serially: its batch boundaries need not
-    align with the Zarr chunks.
+    Host memory when ``artifact_path`` is ``None``. Otherwise a Zarr store: by slice
+    when ``total`` is known, else by serial appends, since the batches of a stream of
+    unknown length need not align with the chunks.
     """
     if artifact_path is None:
         return _MemoryWriteStrategy(axis=axis)
@@ -524,10 +521,9 @@ def _writer(
 ) -> None:
     """Write queued ``(site, payload)`` items to the sink until a ``None`` sentinel.
 
-    The workers of a pool share the queue, and each item names its site. On an error
-    the worker puts ``(site, exc, traceback)`` on ``error_queue`` and sets ``stop``,
-    after which every worker discards its items, still marking them done, so the
-    producer never blocks and ``queue.join()`` completes.
+    On an error a worker sets ``stop`` and reports ``(site, exc, traceback)`` on
+    ``error_queue``. Every worker then discards its items but still marks them done, so
+    the producer never blocks and ``queue.join()`` completes.
     """
     group = None
     try:
@@ -654,10 +650,8 @@ def _write_loop(
 ) -> None:
     """Produce the site arrays of each item and write them through a writer pool.
 
-    The items are produced in order through :func:`_iter_pipelined`; ``strategy``
-    creates and enqueues their arrays, and a pool sized from ``num_writers``, or
-    automatically, writes them. On any error the partial output is discarded and the
-    error re-raised.
+    The pool is planned on the first item, from ``num_writers`` or automatically. On
+    any error the partial output is discarded and the error re-raised.
     """
     threads: list[Thread] = []
     queue: Queue | None = None

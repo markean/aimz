@@ -68,7 +68,7 @@ def _check_is_fitted(model: ImpactModel) -> None:
 
 
 def _validate_group(dt_baseline: xr.DataTree, dt_intervention: xr.DataTree) -> str:
-    """Return the predictive group the two scenarios share, checking they compare.
+    """Return the predictive group both scenarios share, checking they are comparable.
 
     The group is the first of ``predictions``, ``posterior_predictive``, and
     ``prior_predictive`` in ``dt_baseline``.
@@ -77,8 +77,8 @@ def _validate_group(dt_baseline: xr.DataTree, dt_intervention: xr.DataTree) -> s
         ValueError: If the group is missing from either tree.
 
     Warns:
-        OutputWarning: If the group's dimension sizes or coordinate labels differ
-            between the scenarios, or the scenarios hold different posterior samples.
+        OutputWarning: If the scenarios differ in the group's dimension sizes or
+            coordinate labels, or hold different posterior samples.
     """
     group = next(
         (
@@ -144,9 +144,9 @@ def _validate_intervention(
     *,
     argument: str = "intervention",
 ) -> None:
-    """Raise if an intervened site is not a sample site of a traced kernel.
+    """Check that the intervened sites are sample sites, if the kernel is traced.
 
-    ``argument`` names the mapping in the error, as ``"condition"``.
+    ``argument`` names the mapping in the error, such as ``"condition"``.
 
     Raises:
         ValueError: If ``intervention`` names a site that is not a sample site.
@@ -169,7 +169,7 @@ def _validate_condition(
     kernel_spec: KernelSpec | None,
     fixed: AbstractSet[str],
 ) -> None:
-    """Raise for a conditioned site that is not a sample site, and warn for a fixed one.
+    """Validate ``condition`` against the kernel's sample sites and the fixed sites.
 
     Raises:
         TypeError: If ``condition`` is not a mapping, as when it is meant for a kernel
@@ -178,8 +178,8 @@ def _validate_condition(
             kernel.
 
     Warns:
-        OutputWarning: If a conditioned site is fixed, as one whose values are taken
-            from the posterior, so that it keeps them.
+        OutputWarning: If a conditioned site is fixed, such as one taken from the
+            posterior, since it keeps those values.
     """
     if condition is not None and not isinstance(condition, Mapping):
         msg = (
@@ -209,19 +209,17 @@ def _warn_unreachable_intervention(
 ) -> None:
     """Warn for the intervened sites whose values cannot reach the output.
 
-    The sites are walked up from the output twice, once through every site and once
-    stopping at the fixed and intervened sites; a site only the first walk meets is
-    blocked. An intervened site that is no latent parent, as an observed one, also
-    counts as a parent of the sites computed from it, unless the trace leaves out the
-    output's upstream.
+    An intervened site is blocked if a walk up from the output through every site
+    meets it, but a walk that stops at fixed and intervened sites does not. Intervened
+    sites that are no site's latent parent, such as observed ones, also count as
+    parents of the sites computed from them when ``upstream`` has the output.
 
     Warns:
-        OutputWarning: If an intervened site reaches the output only through sites
-            whose values are fixed or intervened on.
+        OutputWarning: If an intervened site reaches the output only through fixed or
+            intervened sites.
     """
     if not intervention or not parents:
         return
-    # The intervened sites that are no latent parent, as an observed one
     observed = (
         intervention.keys() - set().union(*parents.values())
         if output in upstream
@@ -258,12 +256,11 @@ def _coerce_return_sites(
 ) -> tuple[str, ...]:
     """Return the requested site names as a tuple, or the default return sites.
 
-    The defaults are those of ``spec``: the spec of the call's arguments, or else the
-    model's.
+    The defaults come from ``spec``: the call's spec, or else the model's.
 
     Warns:
-        OutputWarning: If a returned site is intervened on, since it comes back
-            with its own draws, not the set value.
+        OutputWarning: If a returned site is intervened on, since it comes back with
+            its own draws, not the set value.
     """
     requested = (
         cast("KernelSpec", spec).return_sites
@@ -304,7 +301,7 @@ def _validate_shard_axis(
     shard_axis: str,
     X: ArrayLike | ArrayLoader | Iterable[Mapping[str, Array | np.ndarray]],
 ) -> None:
-    """Raise for an unknown ``shard_axis``, or ``"draw"`` with a data loader.
+    """Validate ``shard_axis`` for the input ``X``.
 
     Raises:
         ValueError: If ``shard_axis`` is not ``"obs"`` or ``"draw"``.
@@ -322,10 +319,10 @@ def _validate_shard_axis(
 
 
 def _validate_store(store: str, output_dir: str | Path | None) -> None:
-    """Raise for an unknown ``store``, or an ``output_dir`` with the memory store.
+    """Validate ``store`` and ``output_dir``.
 
     Raises:
-        ValueError: If ``store`` is not ``"persistent"`` or ``"memory"``, or an
+        ValueError: If ``store`` is not ``"persistent"`` or ``"memory"``, or
             ``output_dir`` is passed with ``store="memory"``.
     """
     if store not in ("persistent", "memory"):
@@ -340,7 +337,7 @@ def _validate_batch_size(
     batch_size: int | None,
     X: ArrayLike | ArrayLoader | Iterable[Mapping[str, Array | np.ndarray]],
 ) -> None:
-    """Raise for an explicit ``batch_size`` of an array input that is not positive.
+    """Validate an explicit ``batch_size`` for an array input.
 
     Raises:
         ValueError: If ``batch_size`` is not a positive integer.
@@ -360,10 +357,10 @@ def _validate_aligned_inputs(
     X: ArrayLike | ArrayLoader | Iterable[Mapping[str, Array | np.ndarray]],
     y: ArrayLike | None,
 ) -> None:
-    """Raise for an array ``X`` or ``y`` that is 0-D, empty, or misaligned.
+    """Validate the dimensions and leading-axis sizes of an array ``X`` and ``y``.
 
-    A data loader is skipped, and keyword arguments are not checked: an array whose
-    leading axis differs is a constant of the call.
+    A data loader is skipped. Kernel keyword arguments are not checked, since an array
+    whose leading axis differs is a constant of the call.
 
     Raises:
         ValueError: If ``X`` or ``y`` is 0-D, ``X`` is empty, or ``y`` does not share
@@ -441,12 +438,13 @@ def _validate_kernel_body(
     model_trace: Mapping[str, dict],
     with_output: bool,
 ) -> None:
-    """Raise for a trace with an unusable site name or without a usable output site.
+    """Validate the site names and the output site of a kernel trace.
 
     Raises:
         KernelValidationError: If a site name holds ``/``, a sample or deterministic
-            site is named ``chain`` or ``draw``, or the output site is missing or,
-            when ``with_output`` is set, is not an observed sample site.
+            site is named ``chain`` or ``draw``, or the output site is missing or is
+            not a sample or deterministic site (with ``with_output``, an observed
+            sample site).
 
     Warns:
         OutputWarning: If a plate is named ``chain`` or ``draw``, so the sites in it
@@ -515,7 +513,9 @@ def _validate_X_y_to_jax(
     X: ArrayLike,
     y: ArrayLike | None = None,
 ) -> tuple[Array, Array] | Array:
-    """Convert ``X`` and ``y`` to JAX arrays on their own devices, checking alignment.
+    """Convert ``X`` and ``y`` to JAX arrays, checking dimensions and alignment.
+
+    A committed JAX array stays on its device.
 
     Returns:
         ``X`` alone when ``y`` is ``None``, else ``(X, y)``.

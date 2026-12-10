@@ -77,7 +77,7 @@ def _prepare_batch(
         msg = "All batch fields must have the same observation-axis size."
         raise ValueError(msg)
 
-    # Rows up to `size`, then up to a multiple of the device count
+    # Pad to at least `size` rows, then to a multiple of the device count
     n_rows = max(n_valid, size)
     n_rows += -n_rows % (1 if device is None else device.num_devices)
     n_pad = n_rows - n_valid
@@ -91,13 +91,13 @@ def _prepare_batch(
     return arrays, n_valid
 
 
-# Soft memory budget per batch or chunk; the element cap derives from it by the
-# output's item size, so it tracks the float precision
+# Soft memory budget per batch or chunk, in bytes so the element cap tracks the float
+# precision
 MAX_BYTES = 100_000_000
 # Batches per writer thread that automatic batching targets
 _BATCHES_PER_WRITER = 4
-# Floor on the output bytes of an automatic batch: a smaller output is not I/O-bound
-# and stays whole
+# Floor on an automatic batch's output bytes; a smaller output is not I/O-bound and
+# stays whole
 _BATCH_BYTES_MIN = 4 * 1024 * 1024
 
 
@@ -110,11 +110,10 @@ def _resolve_batch_size(
 ) -> int:
     """Resolve the batch size along the chunked axis of a two-axis output.
 
-    An explicit ``batch_size`` is clamped to the axis. Otherwise each batch stays within
-    :data:`MAX_BYTES`, the axis splits into enough batches to occupy the writer pool,
-    and no batch is smaller than :data:`_BATCH_BYTES_MIN`, the memory budget taking
-    precedence; the result is rounded down to a multiple of ``num_devices`` and
-    clamped to the axis.
+    An explicit ``batch_size`` is clamped to the axis. Otherwise the axis splits into
+    enough batches to occupy the writer pool, each of at least :data:`_BATCH_BYTES_MIN`
+    and at most :data:`MAX_BYTES` of output (the cap wins); the size is then rounded
+    down to a multiple of ``num_devices`` and clamped to the axis.
 
     Args:
         batch_size: The requested batch size, or ``None`` to resolve a default.
@@ -173,9 +172,9 @@ def _setup_inputs(
     )
 
     if isinstance(X, ArrayLike):
-        # JAX runs an uncommitted array on the devices of the mesh set by `set_mesh`, or
-        # else on the default device, so one there stays and has its batches cut there;
-        # on the CPU, NumPy reads it without a copy instead
+        # An uncommitted array already on the accelerators a call runs on (the
+        # `set_mesh` mesh, else the default device) stays there, so batches are cut
+        # on device. On the CPU, NumPy reads it without a copy instead
         default = default_device.value
         if not isinstance(default, Device):
             default = local_devices(backend=default)[0]
@@ -196,8 +195,8 @@ def _setup_inputs(
             or (isinstance(y, Array) and not y.committed and y.devices() == devices)
             else np.asarray(y)
         )
-        # The callers' validation trusts the `ndim` an object reports, so one that NumPy
-        # cannot convert, such as a SciPy sparse matrix, is a 0-D object array here.
+        # Callers trust the `ndim` an object reports, so one NumPy cannot convert,
+        # such as a SciPy sparse matrix, passes them and is a 0-D object array here
         if y is not None and y.ndim == 0:
             msg = "`y` must have at least 1 dimension."
             raise ValueError(msg)

@@ -4,8 +4,8 @@ Rules for working in this repository that are not enforced by tooling. For aimz 
 
 ## What this is
 
-- aimz wraps a user-written NumPyro model (the kernel) in `ImpactModel`. It ships no models, templates, or modeling components, and does not explain NumPyro; the docs describe aimz behavior only.
-- The public API consists of `aimz.__all__`, `aimz.model.KernelSpec`, `aimz.utils.data`, and the documented functions in `aimz.mlflow`. Names beginning with `_` are private.
+- aimz wraps a user-written NumPyro model (the kernel) in `ImpactModel`. It ships no models, templates, or modeling components (the kernel in `aimz.testing` exists only for examples and tests), and does not explain NumPyro; the docs describe aimz behavior only.
+- The public API consists of `aimz.__all__`, `aimz.model.KernelSpec`, `aimz.utils.data`, `aimz.testing`, and the documented functions in `aimz.mlflow`. Names beginning with `_` are private.
 
 ## Commands
 
@@ -48,3 +48,4 @@ Rules for working in this repository that are not enforced by tooling. For aimz 
 - The skill in `aimz/.agents/skills/aimz/` ships in the wheel and tells agents how to use aimz. When a change alters behavior it describes, update it in the same change.
 - In reStructuredText, use one sentence per line.
 - Use Google-style docstrings with `Args`, `Returns`, and `Raises`; document warnings under `Warns`.
+- Docstrings state the contract a caller needs, in short sentences; the history of a fix belongs in the changelog, not in a docstring or comment.

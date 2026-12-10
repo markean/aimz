@@ -14,8 +14,8 @@
 
 """Streaming engine: runs the kernel across shards and streams the outputs.
 
-:class:`_OutputStreamer` caches the sharded callables and the posterior placement, and
-drives the data- and draw-parallel write paths into a Zarr store or host memory.
+:class:`_OutputStreamer` caches the sharded callables and the posterior placement,
+and drives the data- and draw-parallel write paths into a Zarr store or host memory.
 """
 
 from __future__ import annotations
@@ -80,7 +80,7 @@ class _RuntimeContext:
 
 @dataclass(frozen=True)
 class _WriteRequest:
-    """The invariants of one streamed write job (shared by both write strategies)."""
+    """The inputs of one streamed write, shared by both write paths."""
 
     shard_axis: Literal["obs", "draw"]
     X: ArrayLike | ArrayLoader | Iterable[Mapping[str, Array | np.ndarray]]
@@ -123,16 +123,15 @@ class _OutputStreamer:
         """Set the runtime context and empty caches."""
         self._ctx = ctx
         self._fn_cache: dict[tuple[str, str, int, int], Callable] = {}
-        # The outcome of `_recomputed` by the call's unread sites, shapes and constants
+        # `_recomputed` outcomes, by the call's unread sites, shapes and constants
         self._recomputed_cache: dict[tuple, AbstractSet[str]] = {}
         self._posterior_device_cache: dict[
             Sharding | None,
             tuple[frozenset[str], dict[str, Array]],
         ] = {}
         self._posterior_device_src: dict[str, Array] | None = None
-        # The prior probe's two-row trace, cached per model: jit keys its trace cache
-        # on the wrapped function, so a fresh partial keeps the trace from outliving
-        # the model
+        # The prior probe's two-row trace, cached per model: jit caches traces by the
+        # wrapped function, so a fresh partial keeps it from outliving the model
         self._probe = jit(
             partial(_sample_probe),
             static_argnames=("kernel", "kwargs_static"),
@@ -171,9 +170,8 @@ class _OutputStreamer:
     ) -> tuple[tuple[str, ...], dict]:
         """Return the per-observation keyword names and the call constants.
 
-        The per-observation arguments are the fields of the first batch; every other
-        keyword argument is a constant of the call. Draw streaming has no batch, so all
-        of its keyword arguments are constants.
+        The per-observation names are the first batch's fields; the other keyword
+        arguments are constants. Draw streaming has no batch, so all are constants.
         """
         if batch is None:
             return (), dict(req.kwargs)
@@ -195,10 +193,9 @@ class _OutputStreamer:
     ) -> AbstractSet[str]:
         """Return the sites of ``unread`` that this call does not read.
 
-        The earlier traces' record may not hold for this call, whose arguments can make
-        the kernel sample such a site, so the kernel is traced abstractly on the first
-        batch, or on the whole input under ``shard_axis="draw"``. A kernel that this
-        trace rejects keeps every site.
+        This call's arguments may make the kernel sample such a site, so the kernel is
+        traced abstractly on the first batch, or on the whole input under
+        ``shard_axis="draw"``. If that trace fails, every site counts as read.
         """
         if not unread:
             return unread
@@ -219,8 +216,8 @@ class _OutputStreamer:
                 model_trace = trace(
                     substitute(
                         seed(kernel, rng_seed=0),
-                        # A site that already holds a value keeps it, and a prior that
-                        # cannot be sampled, as an improper one, is initialized instead
+                        # A site with a value keeps it; a prior that cannot be sampled,
+                        # as an improper one, is initialized
                         substitute_fn=lambda msg: (
                             None if msg["value"] is not None else init_to_sample(msg)
                         ),
@@ -300,9 +297,8 @@ class _OutputStreamer:
     ) -> dict[str, Array]:
         """Return the posterior placed on devices, cached by ``sharding``.
 
-        A site in ``unread``, which the call does not read, keeps no rows.
-        A placement is replaced when the call needs a site whole that it holds without
-        rows, and the cache is rebuilt when ``posterior`` is replaced, by identity.
+        Sites in ``unread`` are placed without their rows, and a placement lacking rows
+        the call needs is replaced. The cache resets when ``posterior`` is a new object.
         """
         if self._posterior_device_src is not posterior:
             self._posterior_device_cache = {}
@@ -349,16 +345,15 @@ class _OutputStreamer:
     ) -> dict[str, DaskArray] | None:
         """Stream predictive samples to the request's destination.
 
-        Under ``shard_axis="obs"`` every batch conditions on the replicated posterior,
-        or, under the prior, on the global sites drawn once from a one-row probe, since
-        a sharded probe would propagate the mesh axis onto global sites.
+        Under ``shard_axis="obs"`` every batch conditions on the replicated posterior.
+        Under the prior, each batch instead conditions on global sites drawn once from
+        a one-row probe, since a sharded probe would put the mesh axis on them.
 
         Returns:
-            The site arrays over the retained host batches when ``req.artifact_path``
-            is ``None``; ``None`` for a Zarr-backed write.
+            The site arrays over the host batches if ``req.artifact_path`` is ``None``,
+            else ``None``.
         """
-        # Per-observation intervention values are batched with the input as reserved
-        # fields
+        # Per-observation intervention values ride in the batches as reserved fields
         n_obs = (
             len(cast("Sized", req.X))
             if req.shard_axis == "obs" and isinstance(req.X, ArrayLike)
@@ -440,8 +435,8 @@ class _OutputStreamer:
             rng_key, rng_subkey = random.split(rng_key)
             rng_keys = random.split(rng_subkey, num=req.num_samples)
 
-            # The probe draws eagerly, on JAX arrays, intervention values included,
-            # keeping the placement of the constants as passed
+            # The probe draws eagerly on JAX arrays, intervention values included; the
+            # constants keep their placement as passed
             kwargs_probe = {
                 "intervention": _to_jax(intervention),
                 "kwargs_const": kwargs_jax,
@@ -453,8 +448,8 @@ class _OutputStreamer:
                 {name: jnp.asarray(arr[:1]) for name, arr in first.items()},
                 **kwargs_probe,
             )
-            # A site whose shape follows the row count is per observation, so each
-            # batch draws it; jit caches the trace, so a repeated call reuses it
+            # A two-row trace tells per-observation sites, which each batch draws, from
+            # global ones; jit caches it for repeated calls
             try:
                 shapes = eval_shape(
                     partial(
@@ -465,8 +460,8 @@ class _OutputStreamer:
                     ),
                     {name: arr[:1].repeat(2, axis=0) for name, arr in first.items()},
                 )
-            # A kernel that does not run on two rows, such as one whose plate size is a
-            # fixed count, leaves the sites in the output's plate to each batch
+            # A kernel that fails on two rows (a fixed plate size) leaves the sites in
+            # the output's plate to each batch
             except Exception:
                 plates = set(req.dims.get(self._ctx.param_output, ())[:1])
                 shapes = {
@@ -523,8 +518,8 @@ class _OutputStreamer:
         """Stream the log-likelihood of the output site to the request's destination.
 
         Returns:
-            The site arrays over the retained host batches when ``req.artifact_path``
-            is ``None``; ``None`` for a Zarr-backed write.
+            The site arrays over the host batches if ``req.artifact_path`` is ``None``,
+            else ``None``.
 
         Raises:
             ValueError: If a loader's batches lack the output field.
@@ -626,17 +621,17 @@ class _OutputStreamer:
         rng_key: Array | None,
         desc: str,
     ) -> dict[str, DaskArray] | None:
-        """Stream over observation batches, each conditioned on the whole posterior.
+        """Stream over observation batches, each conditioned on all of ``samples``.
 
         ``dispatch`` runs ``compute`` asynchronously; ``finalize`` waits and trims the
-        observation padding.
+        padded rows.
         """
         dataloader, batches, first = stream
         # Only `ArrayLoader` guarantees its length and aligned chunks
         known_size = type(dataloader) is ArrayLoader
         n_batches = len(dataloader) if known_size else None
-        # `ArrayLoader`'s last batch is padded to the first one's size, keeping one
-        # compiled shape; other loaders vary their batches freely
+        # `ArrayLoader`'s last batch is padded to the first's size, keeping one
+        # compiled shape; other loaders' batches may vary
         size = first[self._ctx.param_input].shape[0] if known_size else 0
 
         def dispatch(item: object) -> tuple[dict[str, Array], int]:
@@ -711,10 +706,10 @@ class _OutputStreamer:
         rng_key: Array | None,
         desc: str,
     ) -> dict[str, DaskArray] | None:
-        """Stream over draw chunks, holding the whole input replicated on every device.
+        """Stream over draw chunks, with the whole input replicated on every device.
 
         ``dispatch`` runs ``compute`` asynchronously on a padded posterior chunk;
-        ``finalize`` waits and trims the padding draws.
+        ``finalize`` waits and trims the padded draws.
         """
         batch_size = cast("int", req.batch_size)
         n_chunks = -(-req.num_samples // batch_size)
@@ -750,7 +745,6 @@ class _OutputStreamer:
                 tail=(),
             )
             out = compute(step)
-            # Start the device-to-host copy as soon as the result is ready
             tree.map(lambda arr: arr.copy_to_host_async(), out)
 
             return out, stop - start

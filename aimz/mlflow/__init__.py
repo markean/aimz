@@ -12,16 +12,17 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""The ``aimz.mlflow`` module logs and loads aimz models.
+"""Log, save, and load aimz models with MLflow.
 
-Models are exported with two flavors:
+A model is saved with two flavors:
 
-aimz (native) format
-    The main flavor, loaded back into aimz.
+``aimz``
+    The native flavor, which :func:`load_model` loads back as an
+    :class:`~aimz.ImpactModel`.
 :py:mod:`mlflow.pyfunc`
-    For generic pyfunc inference. Predictions are an :py:class:`xarray.DataTree`, or
-    with ``return_datatree=False`` in ``params`` a dictionary of arrays, which a
-    scoring server serializes.
+    For generic inference. Predictions are an :py:class:`xarray.DataTree`, or, with
+    ``return_datatree=False`` in ``params``, a dictionary of arrays that a scoring
+    server can serialize.
 """
 
 from __future__ import annotations
@@ -115,13 +116,15 @@ SERIALIZATION_FORMAT_CLOUDPICKLE = "cloudpickle"
 
 SUPPORTED_SERIALIZATION_FORMATS = [SERIALIZATION_FORMAT_CLOUDPICKLE]
 
-# A child of MLflow's logger, so autologging messages are shown by default and
-# muted by `silent=True` like those of the built-in flavors.
+# A child of MLflow's logger: its messages show by default and `silent=True` mutes them.
 _logger = logging.getLogger("mlflow.aimz")
 
 
 def get_default_pip_requirements(*, include_cloudpickle: bool = False) -> list[str]:
-    """Return the pip requirements that :func:`save_model` and :func:`log_model` record.
+    """Return the default pip requirements of an aimz model.
+
+    By default, :func:`save_model` and :func:`log_model` record these,
+    ``cloudpickle``, and the requirements MLflow infers.
 
     Args:
         include_cloudpickle: Whether to include ``cloudpickle``.
@@ -141,13 +144,14 @@ def get_default_pip_requirements(*, include_cloudpickle: bool = False) -> list[s
 
 
 def get_default_conda_env(*, include_cloudpickle: bool = False) -> dict[str, object]:
-    """Return the Conda environment :func:`save_model` and :func:`log_model` record.
+    """Return a Conda environment with the default pip requirements of an aimz model.
 
     Args:
         include_cloudpickle: Whether to include ``cloudpickle``.
 
     Returns:
-        The environment built on :func:`get_default_pip_requirements`.
+        The environment, which lists ``mlflow`` and
+        :func:`get_default_pip_requirements` under ``pip``.
     """
     return _mlflow_conda_env(
         additional_pip_deps=get_default_pip_requirements(
@@ -170,14 +174,20 @@ def save_model(
     metadata: dict | None = None,
     extra_files: list | None = None,
 ) -> None:
-    """Save an aimz model to a path on the local file system.
+    """Save an aimz model to a directory on the local file system.
+
+    The model's :class:`~aimz.model.CausalCard`, if any, is recorded as
+    ``causal_card`` under the ``aimz`` flavor of the ``MLmodel`` file, so its declared
+    scope can be read without unpickling the model. Card values that JSON cannot hold
+    are recorded as strings.
 
     Args:
-        model: aimz model (an instance of :class:`~aimz.ImpactModel`) to be saved.
-        path: Local path where the model is to be saved.
+        model: The :class:`~aimz.ImpactModel` to save.
+        path: The local directory to save the model to.
         conda_env: {{ conda_env }}
         code_paths: {{ code_paths }}
-        mlflow_model: :py:class:`mlflow.models.Model` this flavor is being added to.
+        mlflow_model: The :py:class:`mlflow.models.Model` to add this flavor to; by
+            default a new one.
         signature: {{ signature }}
         input_example: {{ input_example }}
         pip_requirements: {{ pip_requirements }}
@@ -185,28 +195,22 @@ def save_model(
         metadata: {{ metadata }}
         extra_files: {{ extra_files }}
 
-    A model with a :class:`~aimz.model.CausalCard` is saved with the card recorded
-    as ``causal_card`` under the ``aimz`` flavor of its ``MLmodel`` file, so that its
-    declared scope can be read without unpickling it.
-
-    .. code-block:: python
-        :caption: Example
-
-        from pathlib import Path
-
-        import aimz.mlflow
-        from aimz import ImpactModel
-
-        # Train the model
-        im = ImpactModel(...).fit(X, y, batch_size=32, epochs=5)
-
-        # Save the model
-        path = "model"
-        aimz.mlflow.save_model(im, path)
-
-        # Load model for inference
-        loaded_model = aimz.mlflow.load_model(Path.cwd() / path)
-        print(loaded_model.predict(X[:5]))
+    Examples:
+        >>> import tempfile
+        >>> import mlflow
+        >>> import aimz.mlflow
+        >>> from aimz import CausalCard
+        >>> from aimz.testing import make_data, make_model
+        >>> X, y, trt = make_data()
+        >>> im = make_model(card=CausalCard(treatments=["trt"]))
+        >>> im = im.fit_on_batch(X, y, trt=trt, num_steps=1000, progress=False)
+        >>> with tempfile.TemporaryDirectory() as tmp:
+        ...     aimz.mlflow.save_model(im, f"{tmp}/model")
+        ...     mlmodel = mlflow.models.Model.load(f"{tmp}/model")
+        >>> sorted(mlmodel.flavors)
+        ['aimz', 'python_function']
+        >>> mlmodel.flavors["aimz"]["causal_card"]["treatments"]
+        {'trt': ['trt']}
     """
     _validate_env_arguments(conda_env, pip_requirements, extra_pip_requirements)
 
@@ -221,7 +225,7 @@ def save_model(
     saved_example = _save_example(mlflow_model, input_example, str(path))
 
     if signature is None and saved_example is not None:
-        # Signature inference runs a prediction; the model's key stays unchanged
+        # Signature inference runs a prediction, which must leave the model's key as is
         rng_key = model.rng_key
         try:
             signature = _infer_signature_from_input_example(
@@ -348,21 +352,21 @@ def log_model(
     model_id: str | None = None,
     **kwargs: object,
 ) -> ModelInfo:
-    """Log an aimz model as an MLflow artifact for the current run.
+    """Log an aimz model to MLflow, linked to the active run if there is one.
+
+    The model is saved with :func:`save_model` before it is logged.
 
     Args:
-        model: aimz model (an instance of :class:`~aimz.ImpactModel`) to be saved.
-        artifact_path: Deprecated. Use `name` instead.
+        model: The :class:`~aimz.ImpactModel` to log.
+        artifact_path: Deprecated; use ``name``.
         conda_env: {{ conda_env }}
         code_paths: {{ code_paths }}
-        registered_model_name: If given, create a model version under
-            ``registered_model_name``, also creating a registered model if one
-            with the given name does not exist.
+        registered_model_name: A registered model to add the model to as a new
+            version, created if it does not exist.
         signature: {{ signature }}
         input_example: {{ input_example }}
-        await_registration_for: Number of seconds to wait for the model version to
-            finish being created and is in ``READY`` status. By default, the function
-            waits for five minutes. Specify 0 or None to skip waiting.
+        await_registration_for: Seconds to wait for the new model version to be
+            ``READY``, five minutes by default; ``0`` or ``None`` skips waiting.
         pip_requirements: {{ pip_requirements }}
         extra_pip_requirements: {{ extra_pip_requirements }}
         metadata: {{ metadata }}
@@ -373,40 +377,27 @@ def log_model(
         model_type: {{ model_type }}
         step: {{ step }}
         model_id: {{ model_id }}
-        kwargs: Extra arguments to pass to :py:meth:`mlflow.models.Model.log`.
+        kwargs: Extra arguments to :py:meth:`mlflow.models.Model.log`.
 
     Returns:
-        A :py:class:`ModelInfo <mlflow.models.model.ModelInfo>` instance that contains
-        the metadata of the logged model.
+        The :py:class:`ModelInfo <mlflow.models.model.ModelInfo>` of the logged model.
 
-    .. code-block:: python
-        :caption: Example
+    Examples:
+        Pass a dictionary as the input example when the kernel takes several arrays.
 
-        import mlflow
-
-        import aimz.mlflow
-        from aimz import ImpactModel
-
-        # Train the model
-        im = ImpactModel(...).fit(X, y, batch_size=32, epochs=5)
-
-        # Log the model
-        with mlflow.start_run() as run:
-            model_info = aimz.mlflow.log_model(im, name="model")
-
-        # Fetch the logged model artifacts
-        client = mlflow.MlflowClient()
-        artifacts = [f.path for f in client.list_artifacts(run.info.run_id, "model")]
-        print(f"artifacts: {artifacts}")
-
-    .. code-block:: text
-        :caption: Output
-
-        artifacts: ['model/MLmodel',
-                    'model/conda.yaml',
-                    'model/model.pkl',
-                    'model/python_env.yaml',
-                    'model/requirements.txt']
+        >>> import mlflow
+        >>> import aimz.mlflow
+        >>> from aimz.testing import make_data, make_model
+        >>> X, y, trt = make_data()
+        >>> im = make_model().fit_on_batch(
+        ...     X, y, trt=trt, num_steps=1000, progress=False
+        ... )
+        >>> with mlflow.start_run():
+        ...     info = aimz.mlflow.log_model(
+        ...         im, name="model", input_example={"X": X[:5], "trt": trt[:5]}
+        ...     )
+        >>> info.signature.inputs.input_names()
+        ['X', 'trt']
     """
     import aimz.mlflow
 
@@ -499,22 +490,31 @@ def load_model(model_uri: str | Path, dst_path: str | None = None) -> ImpactMode
     Args:
         model_uri: The URI of the MLflow model, such as a local path,
             ``runs:/<run_id>/<path>``, or ``models:/<name>/<version>``.
-        dst_path: An existing local directory to download the model artifact to; by
-            default a local output path is created.
+        dst_path: An existing local directory to download the model to; by default a
+            local output path is created.
 
     Returns:
-        An aimz model (an instance of :class:`~aimz.ImpactModel`).
+        The :class:`~aimz.ImpactModel`.
 
-    .. code-block:: python
-        :caption: Example
+    Raises:
+        MlflowException: If the model has no ``aimz`` flavor or an unknown
+            serialization format, or ``MLFLOW_ALLOW_PICKLE_DESERIALIZATION`` disables
+            loading pickled models outside Databricks.
 
-        import aimz.mlflow
-
-        # Load model
-        im = aimz.mlflow.load_model("runs:/<mlflow_run_id>/model")
-
-        # Make predictions; returns an xarray.DataTree of posterior predictive samples
-        predictions = im.predict(X)
+    Examples:
+        >>> import tempfile
+        >>> import aimz.mlflow
+        >>> from aimz.testing import make_data, make_model
+        >>> X, y, trt = make_data()
+        >>> im = make_model().fit_on_batch(
+        ...     X, y, trt=trt, num_steps=1000, progress=False
+        ... )
+        >>> with tempfile.TemporaryDirectory() as tmp:
+        ...     aimz.mlflow.save_model(im, f"{tmp}/model")
+        ...     loaded = aimz.mlflow.load_model(f"{tmp}/model")
+        >>> dt = loaded.predict(X, trt=trt, store="memory", progress=False)
+        >>> dict(dt.posterior_predictive["y"].sizes)
+        {'chain': 1, 'draw': 1000, 'obs': 500}
     """
     local_model_path = _download_artifact_from_uri(
         artifact_uri=str(model_uri),
@@ -526,6 +526,8 @@ def load_model(model_uri: str | Path, dst_path: str | None = None) -> ImpactMode
 
 
 class _AimzModelWrapper:
+    """The :py:mod:`mlflow.pyfunc` model of an :class:`~aimz.ImpactModel`."""
+
     def __init__(self, aimz_model: ImpactModel) -> None:
         self.aimz_model = aimz_model
 
@@ -538,17 +540,18 @@ class _AimzModelWrapper:
         data: object,
         params: dict[str, Any] | None = None,
     ) -> xr.DataTree | dict[str, np.ndarray]:
-        """Predict with the wrapped model.
+        """Predict with the wrapped model, by default in memory without progress bars.
 
         Args:
-            data: The input, or a mapping of keyword arguments of
+            data: ``X``, or a dictionary of keyword arguments of
                 :meth:`~aimz.ImpactModel.predict`.
             params: Further keyword arguments. ``return_datatree=False`` returns the
-                predictive group as a dictionary of arrays, which a scoring server
-                serializes, and an integer ``seed`` sets the sampling key.
+                predictive group as a dictionary of arrays. An integer ``seed`` sets
+                the sampling key.
 
         Returns:
-            The predictions.
+            The :py:class:`xarray.DataTree`, or a dictionary from each site of the
+            predictive group to its array.
         """
         kwargs: dict[str, Any] = {
             "store": "memory",
@@ -570,7 +573,7 @@ class _AimzModelWrapper:
 
 
 def _log_kernel_source(model: ImpactModel) -> None:
-    """Log the kernel's source code as an artifact."""
+    """Log the kernel's source code as the ``model.py`` artifact."""
     try:
         mlflow.log_text(getsource(model.kernel), artifact_file="model.py")
     except Exception:
@@ -700,8 +703,8 @@ def _log_model_with_signature(
         return input_example
 
     def infer_model_signature(input_example: object) -> ModelSignature | None:
-        # Schema inference does not support a DataTree, so the signature is inferred as
-        # at save time, with the model's key kept unchanged
+        # Inferred as in `save_model`, since schema inference does not support a
+        # DataTree; the model's key is restored after the prediction
         rng_key = model.rng_key
         try:
             signature = _infer_signature_from_input_example(
@@ -812,28 +815,48 @@ def autolog(
     """Enable, configure, or disable autologging from aimz to MLflow.
 
     Each call to :meth:`~aimz.ImpactModel.fit` or :meth:`~aimz.ImpactModel.fit_on_batch`
-    logs its arguments with ``param_input``, ``param_output``, ``inference_method``,
-    and the ``optimizer`` of an SVI or the ``num_chains`` and ``num_warmup`` of an
-    MCMC; the ELBO loss of each SVI step; the kernel's source code; the training data
-    as a run input, when it holds arrays; and the fitted model, with an input example
-    and an inferred signature.
+    logs to the active run, or to a run of its own if none is active:
+
+    - parameters: selected arguments of the call, ``param_input``, ``param_output``,
+      ``inference_method``, ``num_samples``, and the ``optimizer`` of SVI or the
+      ``num_chains`` and ``num_warmup`` of MCMC;
+    - the metric ``elbo_loss`` at each SVI step;
+    - the kernel's source code, as ``model.py``;
+    - the training data, as a run input, when it holds arrays;
+    - the fitted model, by default with an inferred signature.
 
     Args:
-        log_input_examples: Whether to log an input example with the model.
+        log_input_examples: Whether to log the first rows of the training data as an
+            input example with the model.
         log_model_signatures: Whether to log a
             :py:class:`ModelSignature <mlflow.models.ModelSignature>` with the model.
-        log_models: Whether to log the fitted model, with its input example and
-            signature.
+        log_models: Whether to log the fitted model; input examples and signatures
+            are logged only with it.
         log_datasets: Whether to log the training data as a run input.
         disable: Whether to disable the integration.
         exclusive: Whether to keep autologged content out of user-created runs.
-        disable_for_unsupported_versions: Accepted for parity with MLflow's own
-            integrations; MLflow's version gate does not cover aimz.
+        disable_for_unsupported_versions: Has no effect, since MLflow's version gate
+            does not cover aimz.
         silent: Whether to suppress MLflow's event logs and warnings during
             autologging.
         registered_model_name: A registered model to add each fitted model to as a
             new version, created if it does not exist.
         extra_tags: Tags to set on each run that autologging creates.
+
+    Examples:
+        >>> import mlflow
+        >>> import aimz.mlflow
+        >>> from aimz.testing import make_data, make_model
+        >>> X, y, trt = make_data()
+        >>> aimz.mlflow.autolog()
+        >>> with mlflow.start_run() as run:
+        ...     im = make_model().fit_on_batch(
+        ...         X, y, trt=trt, num_steps=1000, progress=False
+        ...     )
+        >>> params = mlflow.get_run(run.info.run_id).data.params
+        >>> params["inference_method"], params["num_steps"]
+        ('SVI', '1000')
+        >>> aimz.mlflow.autolog(disable=True)
     """
     from aimz.model.impact_model import ImpactModel
 
@@ -881,8 +904,7 @@ def autolog(
                     e,
                 )
 
-        # The losses are read from the fit result once it ends, also when the fit
-        # raises after the optimization
+        # Log the losses of a new fit result, also when the fit raises after optimizing
         vi_result = self.vi_result
         try:
             model = original(self, *args, **kwargs)

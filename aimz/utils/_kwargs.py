@@ -32,7 +32,7 @@ if TYPE_CHECKING:
 # Prefix of the reserved batch fields that carry per-observation intervention values
 _INTERVENTION_PREFIX = "__do__"
 
-# Placeholder for the traced (array) leaves in the static part of a partition.
+# Placeholder for the traced (array) leaves in the static part of a partition
 _TRACED = object()
 
 
@@ -40,12 +40,11 @@ def _is_per_observation(value: object, n_obs: int | None) -> bool:
     """Return whether a value is an array with ``n_obs`` rows on its leading axis.
 
     ``n_obs`` is ``None`` when the input is a data loader or is replicated under
-    ``shard_axis="draw"``, so that no value is per observation. Nor is a ragged
-    sequence, which has no shape.
+    ``shard_axis="draw"``, so no value is per observation.
 
     Raises:
-        ValueError: If a ragged sequence holds one entry per observation, since it
-            cannot be split with the observations.
+        ValueError: If a ragged sequence has ``n_obs`` entries, since it cannot be split
+            with the observations.
     """
     if n_obs is None or not _is_arraylike(value):
         return False
@@ -96,8 +95,8 @@ def _group_kwargs(
 def _partition(kwargs: Mapping[str, object]) -> tuple[list, tuple]:
     """Split call constants into traced array leaves and a hashable static part.
 
-    Every leaf that is not an array is static, so it can set shapes or drive control
-    flow as in an uncompiled call.
+    Non-array leaves are static, so they can set shapes or drive control flow as in an
+    uncompiled call.
 
     Raises:
         TypeError: If a constant holds a leaf that is neither an array nor hashable.
@@ -141,10 +140,9 @@ def _combine(leaves: Iterable[object], static: tuple) -> dict:
 def _to_jax(kwargs: Mapping[str, object]) -> dict:
     """Return the call constants with their arrays as JAX arrays, scalars as given.
 
-    A kernel run outside the compiled step then sees the arrays as the step does. A
-    scalar stays as given: a site parameter computed from a JAX scalar, such as a
-    likelihood scale, becomes a traced value in the dependency trace, which breaks a
-    later trace of the kernel.
+    A kernel run outside the compiled step then sees arrays as the step does. Scalars
+    stay as given because a site parameter computed from a JAX scalar, such as a
+    likelihood scale, is traced in the dependency trace and breaks later traces.
     """
     leaves, static = _partition(kwargs)
 

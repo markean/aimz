@@ -70,32 +70,16 @@ def _trace_kernel(
     site_arguments: dict[str, set[str]],
     site_dists: dict[str, str],
 ) -> tuple[KernelSpec, KernelSpec | None]:
-    """Trace the kernel once for each set of call arguments and record its sites.
+    """Trace the kernel once per set of call arguments and record its sites.
 
-    The sets differ by the arguments' names and values other than arrays, since a
-    kernel may define sites only for some of them, as when data are supplied or a
-    forecast is asked for. A new set merges its sites into the model's spec and
-    keeps a spec of its own. The trace is abstract, unless the kernel reads a
-    concrete value of an argument. A site marked for an event as long as the rows
-    loses its mark when a trace at ``rows_more`` rows, twice the rows by default,
-    gives it the same event length; the arguments named in ``whole`` keep their
-    shape there, and a failed trace keeps every mark.
-
-    For :meth:`~aimz.ImpactModel.describe`, the kernel then runs once more,
-    abstractly, with every sample site and array argument replaced by a stand-in
-    tagged with its name, so that each site carries the tags of the sites and
-    arguments it is computed from. A site that control flow records has no
-    stand-in and is left out, and a kernel that cannot run abstractly keeps the
-    relations of an earlier trace.
-
-    What the trace shows is written into the model's containers, which are passed in
-    and changed in place: ``specs``, ``dims``, ``site_sizes``, ``observed_sites``,
-    ``fitted_sites``, ``coupled_sites``, ``site_parents``, ``site_upstream``,
-    ``site_arguments`` and ``site_dists``.
+    Traces are cached by the arguments' names and non-array values, since a kernel
+    may define sites only for some of them, as when data are supplied or a forecast
+    is asked for. The containers from ``specs`` through ``site_dists`` are the
+    model's own and are updated in place.
 
     Returns:
-        The spec of the trace with these arguments, and the model's spec, with the
-        trace's sites merged into it unless the arguments were traced before.
+        The spec of the trace with these arguments, and the model's spec with the
+        trace's sites merged in.
     """
     leaves, static = _partition(args_bound)
     if (spec := specs.get(static)) is not None:
@@ -132,9 +116,8 @@ def _trace_kernel(
 
         return sites
 
-    # An abstract trace runs nothing; a kernel that reads a concrete value of an
-    # argument, as through `int`, runs once instead, on JAX arrays that the
-    # dependency trace below then keeps as given
+    # Trace abstractly; a kernel that reads a concrete argument value (as through
+    # `int`) runs once instead, on JAX arrays that the dependency trace below reuses
     try:
         model_trace = sites_at(leaves)
     except Exception:
@@ -161,12 +144,11 @@ def _trace_kernel(
             if v["type"] == "deterministic" and k != param_output
         ),
     )
-    # Dimension names: the plates, outermost first, then the event dimensions named
-    # in the site's `infer` dictionary, none of them a site's in this trace or an
-    # earlier one. A site that `scan` records keeps the default names, as `scan`
-    # stacks its values along a leading time axis and `cond` does not. Only sample
-    # sites carry the mark of `scan`, so a deterministic site recorded by control
-    # flow keeps them only in a trace with a marked sample site.
+    # Dimension names: plates outermost first, then the `infer` event dims, none of
+    # them a site name of this or an earlier trace. `scan` stacks values on a leading
+    # time axis (`cond` does not), so its sites keep the default names. Only sample
+    # sites carry the `scan` mark, so a deterministic control-flow site keeps the
+    # default names whenever the trace has a marked sample site.
     rows = getattr(args_bound[param_input], "shape", ())[:1]
     prev = kernel_spec
     scanned = {
@@ -212,8 +194,8 @@ def _trace_kernel(
                     category=OutputWarning,
                     skip_file_prefixes=_SKIP_FILE_PREFIXES,
                 )
-        # Values per draw: per observation when the leading axis follows the input
-        # rows, else whole
+        # Values per draw as (per observation, whole): per observation when the
+        # leading axis is as long as the input's rows
         if hasattr(v["value"], "shape"):
             site_sizes[k] = (
                 (math.prod(shape[1:]), 0)
@@ -223,8 +205,8 @@ def _trace_kernel(
         if v.get("is_observed"):
             observed_sites.add(k)
         if v["type"] == "sample":
-            # The distribution's name, under the wrappers that only reshape it,
-            # as its factory spells it where the class carries a suffix
+            # The distribution's name under the wrappers that reshape or mask it, as its
+            # factory spells it, such as `Bernoulli` for `BernoulliProbs`
             base = v["fn"]
             while isinstance(
                 base, (ExpandedDistribution, Independent, MaskedDistribution)
@@ -233,14 +215,11 @@ def _trace_kernel(
             name = type(base).__name__
             short = name.removesuffix("Probs").removesuffix("Logits")
             site_dists[k] = short if hasattr(distributions, short) else name
-        # A site recorded by control flow, which NumPyro marks alike for `scan` and
-        # `cond`, or drawn as one event over the rows, counts as computing across
-        # observations. Every trace adds its marks, which every call reads, so a
-        # site marked only with some arguments, as in a forecast, stays marked. The
-        # first trace and each trace with the output also decide anew for the
-        # events whose leading axis, batch or event, is not the rows, so a trace
-        # over all the rows clears a one-element event that a one-row trace took for
-        # one over the rows.
+        # Sites recorded by `scan` or `cond`, or drawn as one event over the rows,
+        # compute across observations. Marks accumulate over traces, so a site marked
+        # under some arguments stays marked. The first trace and traces with the output
+        # unmark events whose leading axis (the batch's, else the event's) is not the
+        # rows, such as a one-element event that a one-row trace marked.
         fn = v.get("fn")
         if v.get("_control_flow_done"):
             coupled_sites.add(k)
@@ -259,8 +238,9 @@ def _trace_kernel(
             and fn.shape()[:1] != rows
         ):
             coupled_sites.discard(k)
-    # An event that keeps its length on more rows is global, as long as the rows
-    # only by chance; a kernel that does not run on more rows keeps every mark
+    # Retrace with the rows grown to `rows_more` (default twice), leaving `whole`
+    # arguments as they are: an event that keeps its length is global, as long as the
+    # rows only by chance. If that trace fails, every mark stays.
     if events:
         more = rows_more or 2 * math.prod(rows)
         try:
@@ -292,12 +272,11 @@ def _trace_kernel(
             and getattr(site["value"], "shape", ())[-len(site["fn"].event_shape) :]
             == site["fn"].event_shape
         )
-    # Abstract arrays stand in for NumPy arrays, uncopied, so that the kernel's
-    # operations on them are recorded, not run, as on JAX arrays; JAX arrays and
-    # scalars stay as given, as `_to_jax` keeps them. JAX compares the site scales
-    # of NumPyro's abstract trace with those of an earlier one; an enclosing trace
-    # would record that comparison instead of running it, so NumPyro's trace runs
-    # in the eval context, and without NumPy arrays nothing encloses it
+    # NumPy arrays get abstract stand-ins, uncopied, so the kernel's operations on them
+    # are recorded as on JAX arrays; JAX arrays and scalars stay as given, as in
+    # `_to_jax`. JAX compares the site scales of NumPyro's abstract trace with an
+    # earlier one's; `eval_shape` would record that comparison, hence `eval_context`.
+    # Without NumPy arrays nothing encloses the trace, so it runs directly.
     deps: dict[str, object] = {"prior_dependencies": {}}
     with suppress(Exception):
         if not any(isinstance(leaf, np.ndarray) and leaf.ndim for leaf in leaves):
@@ -322,7 +301,10 @@ def _trace_kernel(
             )
     for k, v in cast("Mapping[str, Mapping]", deps["prior_dependencies"]).items():
         site_parents[k] = set(v) - {k}
-    # The sites and arguments each site is computed from, for `describe`
+    # The sample sites and array arguments each site is computed from, for `describe`
+    # and the intervention checks: the kernel reruns abstractly on stand-ins tagged
+    # with their names. Control-flow sites get no stand-in and are left out; if the
+    # rerun fails, the relations of earlier traces stay.
     arguments = {}
     for name, value in args_bound.items():
         if leaves_of := _partition({name: value})[0]:
@@ -378,8 +360,7 @@ def _trace_kernel(
             site_upstream[k] = {
                 tag.removeprefix("site:") for tag in found if tag.startswith("site:")
             }
-            # A scalar carries no tag, so a call that passes an argument as one adds
-            # to the arguments of earlier traces.
+            # A scalar carries no tag, so the arguments of earlier traces are kept
             site_arguments[k] = site_arguments.get(k, set()) | {
                 tag.removeprefix("argument:")
                 for tag in found
@@ -391,8 +372,8 @@ def _trace_kernel(
         return_sites=return_sites,
         output_observed=bool(with_output),
     )
-    # A posterior covers the sample sites of the same traces, not those only a later
-    # prediction samples, such as a forecast
+    # The posterior covers the sample sites of the first trace and of traces with the
+    # output, not those only a later prediction samples, such as a forecast
     if with_output or prev is None or not prev.traced:
         fitted_sites.update(sample_sites)
     specs[static] = spec

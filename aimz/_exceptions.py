@@ -28,9 +28,9 @@ __all__ = [
     "ScopeWarning",
 ]
 
-# Warnings skip the frames in this package to point at the caller's own line, and those
-# in MLflow, whose autolog wrapper would otherwise be blamed and the warning hidden.
-# `PathFinder` locates MLflow without importing it or reading `sys.modules`
+# Warnings skip frames in this package and in MLflow, so they point at the caller's
+# line, not at MLflow's autolog wrapper, which would also hide them. `PathFinder`
+# locates MLflow without importing it
 _SKIP_FILE_PREFIXES = (
     f"{Path(__file__).parent}{sep}",
     *(

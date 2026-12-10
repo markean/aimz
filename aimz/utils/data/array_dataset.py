@@ -29,7 +29,17 @@ if TYPE_CHECKING:
 
 
 class ArrayDataset:
-    """Dataset of named arrays, kept as given unless ``to_jax`` converts them."""
+    """Dataset of named arrays, converted to JAX arrays only with ``to_jax``.
+
+    Examples:
+        >>> import numpy as np
+        >>> from aimz.utils.data import ArrayDataset
+        >>> dataset = ArrayDataset(X=np.zeros((5, 2)), y=np.zeros(5))
+        >>> len(dataset)
+        5
+        >>> list(dataset[0])
+        ['X', 'y']
+    """
 
     def __init__(
         self,
