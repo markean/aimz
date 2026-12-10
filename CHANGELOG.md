@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- {mod}`aimz.testing`, a kernel, data, and model that the examples in the API reference import, so that each example runs as written without defining its own kernel.
+- {mod}`aimz.testing`, a kernel, data, and model that the examples in the API reference import, so that each example runs as written without defining its own kernel ([#602](https://github.com/markean/aimz/issues/602)).
 
 ## [v0.18.1](https://github.com/markean/aimz/releases/tag/v0.18.1) - 2026-11-30
 
