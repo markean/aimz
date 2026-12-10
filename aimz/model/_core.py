@@ -38,6 +38,8 @@ class BaseModel(ABC):
         param_output: str = "y",
     ) -> None:
         """Validate the kernel's signature and record the parameter names."""
+        # A handler applied as a decorator sets `fn` after `__init__`, skipping
+        # `update_wrapper`, so give each handler the signature and name of what it wraps
         handlers, fn, seen = [], kernel, set()
         while id(fn) not in seen:
             seen.add(id(fn))

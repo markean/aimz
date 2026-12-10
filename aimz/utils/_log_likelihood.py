@@ -33,10 +33,10 @@ if TYPE_CHECKING:
 def _pin_subsample_indices(msg: Message, n_rows: int) -> Array | None:
     """Pin the indices of a subsampling plate to ``arange``, for a seed-free trace.
 
-    Each batch is passed through the model's arguments, so the indices only set shapes.
-    A kernel that gathers rows from a closed-over array through them is not supported:
-    the pinned indices select the leading rows. A plate sized by the ``n_rows`` rows
-    being scored takes them all when its subsample size exceeds them.
+    Batches arrive through the model's arguments, so the indices only set shapes; a
+    kernel gathering rows of a closed-over array through them is not supported (it gets
+    the leading rows). A plate of size ``n_rows`` (the rows being scored) with a larger
+    subsample size takes all its rows.
 
     Raises:
         ValueError: If the batch is larger than the plate size.
@@ -66,14 +66,11 @@ def _substitute_latent(
 ) -> Array | None:
     """Return the posterior value of a latent sample site, else ``None``.
 
-    Deterministic sites are recomputed and observed sites keep their data, so neither
-    takes a value from the posterior.
+    Deterministic sites are recomputed and observed sites keep their data.
 
     Raises:
-        ValueError: If the value has as many dimensions as the site but another shape,
-            as for a site with one value per observation and other observations, or a
-            site sized by a count and another count, unless the site is in
-            ``intervened``.
+        ValueError: If a site not in ``intervened`` gets a value of its rank but another
+            shape, as for a per-observation or count-sized site on other data.
     """
     if msg["type"] == "deterministic" or msg.get("is_observed", False):
         return None
@@ -102,8 +99,8 @@ def _log_likelihood(
 ) -> dict[str, Array]:
     """Compute the log-likelihood at the observed sites for each posterior draw.
 
-    Without ``samples`` the result has a single draw. The plate indices are pinned by
-    :func:`_pin_subsample_indices` for the ``n_rows`` rows being scored.
+    Without ``samples``, latent sites are drawn once from the prior, so the result has
+    one draw. Subsampling plates are pinned for the ``n_rows`` rows being scored.
 
     Returns:
         The log-probability of each observed site, with the draws on the leading axis.
@@ -133,8 +130,7 @@ def _log_likelihood(
         }
 
     if not samples:
-        # Every latent site is drawn once from the prior; seeded here, the kernel
-        # keeps its identity for the caller's cache
+        # Seeded here so the kernel keeps its identity for the caller's cache
         model = seed(model, rng_seed=0)
 
         return {k: v[None, ...] for k, v in _loglik_one_sample({}).items()}

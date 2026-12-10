@@ -25,40 +25,53 @@ from typing import Any
 class CausalCard:
     """The causal scope a modeler declares for an :class:`~aimz.ImpactModel`.
 
-    aimz derives none of this from the kernel. The card records what the modeler
-    asserts, travels with the model, and lets :meth:`~aimz.ImpactModel.check_scenario`
-    compare a scenario against it. Only ``features``, ``treatments`` and
-    ``post_treatment`` enter the scenario methods; ``unit`` is checked with the names
-    the treatments span, and the other fields are carried for the readers of a fitted
-    model. Sequences passed as lists are stored as tuples, and ``treatments`` as a
-    mapping of each treatment's name to the names it spans; a single name may be
-    given as a string.
+    aimz derives none of this from the kernel: the card records what the modeler
+    asserts and travels with the model. Only ``features``, ``treatments`` and
+    ``post_treatment`` enter the scenario methods. Setting a card on a model whose
+    kernel has been traced checks the names the treatments span and ``unit``; a card
+    set before the first trace is not checked. The other fields are for readers of the
+    model. Sequences are stored as tuples, ``treatments`` as a mapping of names to
+    tuples, and a single name may be given as a string.
 
     Raises:
         ValueError: If a feature name is repeated or a treatment spans no name.
 
     Attributes:
-        features: Names of the input's features, in order: the entries along its
-            second axis. Each name must be unique, and differ from ``X`` and from the
-            keyword arrays of a scenario, which are addressed by the same names.
-        treatments: The inputs that interventions change, by treatment: a mapping of
-            a treatment's name to the names it spans, for a treatment recorded in
+        features: Names of the columns of ``X``, in order. Each must be unique and
+            differ from ``X`` and the kernel's keyword arrays, since a scenario
+            addresses them all by name.
+        treatments: The inputs that interventions change: a mapping of each
+            treatment's name to the names it spans, for a treatment recorded in
             several features, or a sequence of names, each a treatment of its own.
-            The names spanned are declared features, the input ``X``, keyword
-            arguments of the kernel, or sample sites.
-        outcome: Name of the site whose contrast is reported as the effect, such as a
-            deterministic site holding the expected outcome; ``None`` leaves it to the
-            output parameter.
+            A spanned name is a declared feature, ``X``, a keyword argument of the
+            kernel, or a sample site.
+        outcome: Name of the site whose contrast is the effect; ``None`` means the
+            output.
         unit: Name of the feature or keyword argument that identifies repeated
             observations of one unit.
         post_treatment: Names of variables downstream of the treatments, such as
-            labels an effect is grouped by; a contrast within such groups is
+            labels an effect is grouped by; a contrast within their groups is
             descriptive.
         adjustment: Names the modeler claims adjust for confounding.
-        extra: Anything else the modeler attaches, such as notes or evidence; stored
-            and returned untouched. In the ``MLmodel`` record, a value JSON cannot
-            hold is written as text, and a key it cannot hold, such as a tuple, makes
-            :func:`~aimz.mlflow.save_model` fail.
+        extra: Anything else, such as notes, stored untouched. A key JSON cannot hold,
+            such as a tuple, makes :func:`~aimz.mlflow.save_model` fail.
+
+    Examples:
+        >>> from aimz import CausalCard
+        >>> card = CausalCard(features=["age", "dose"], treatments=["dose"])
+        >>> card.treatments
+        {'dose': ('dose',)}
+        >>> CausalCard.from_dict(card.to_dict()) == card
+        True
+
+        A treatment recorded in several features, such as a one-hot arm, spans them all.
+
+        >>> card = CausalCard(
+        ...     features=["age", "arm_a", "arm_b"],
+        ...     treatments={"arm": ["arm_a", "arm_b"]},
+        ... )
+        >>> card.treatments
+        {'arm': ('arm_a', 'arm_b')}
     """
 
     features: tuple[str, ...] = ()

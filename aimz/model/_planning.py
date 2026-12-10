@@ -54,11 +54,11 @@ def _output_nbytes(
     site_sizes: Mapping[str, tuple[int, int]],
     return_sites: tuple[str, ...],
 ) -> tuple[int, int]:
-    """Return the output bytes per draw, per observation and for the other sites.
+    """Return one draw's output bytes per observation, and for sites without rows.
 
-    Each value counts at the width of the default float type, since the trace holds
-    the observed data, whose type the output need not share. A site the trace did
-    not record counts as one value per observation.
+    Values count at the default float width, since the trace holds the observed data,
+    whose type the output need not share. An unrecorded site counts as one value per
+    observation.
     """
     itemsize = jnp.result_type(float).itemsize
     sizes = [site_sizes.get(site, (1, 0)) for site in return_sites]
@@ -90,17 +90,13 @@ def _plan_execution(
 ) -> tuple[Literal["obs", "draw"], int | None]:
     """Choose the sharding strategy and the batch size of a streamed call.
 
-    A posterior site shaped ``(num_samples, n_obs, ...)`` cannot be split with the
-    observation axis, nor can a kernel that computes across observations, nor a
-    ``condition`` value with one entry per observation, which is passed whole: only
-    a whole-input batch on a single device keeps them intact, so the call otherwise
-    runs draw-parallel, with a warning. A call with such a ``condition`` value runs
-    draw-parallel on a whole-input batch too, without a warning, since under
-    ``"obs"`` the streamer can take a site set from a whole value for one without
-    the observation axis. Deterministic posterior sites are exempt, since the kernel
-    recomputes them, but observed ones are not, since a call without their data
-    takes their draws, and neither is a site no trace records, which the kernel may
-    sample under other arguments.
+    When a kernel computes across observations, or a posterior site is sized by the
+    row count, an array input's rows must stay whole: the call stays under ``"obs"``
+    only as one batch on one device, and otherwise moves to ``"draw"`` with a warning.
+    A ``condition`` value with one entry per observation is passed whole, so it moves
+    the call to ``"draw"`` even then, warning only where ``"obs"`` would split the
+    rows. Deterministic posterior sites are exempt, since the kernel recomputes them;
+    observed and unrecorded ones are not, since a call may take their draws.
 
     Args:
         X: Input array, or a data loader, which batches itself.
@@ -109,28 +105,28 @@ def _plan_execution(
         num_samples: Number of draws the call produces.
         nbytes: Output bytes per draw, as :func:`_output_nbytes` returns them.
         posterior: The posterior samples the call conditions on, if any.
-        return_sites: The sites the call returns; one without the observation axis
-            for the call's arguments makes it run draw-parallel.
+        return_sites: The sites the call returns, none for ``log_likelihood``; one
+            without an observation axis moves the call to ``"draw"``.
         kwargs: The call's other kernel arguments.
         intervention: The call's intervention.
         condition: The call's condition.
         kernel: The model's kernel.
         rng_key: The model's key, which seeds the abstract traces.
-        param_input: Name of the kernel's parameter for the input data.
-        param_output: Name of the kernel's parameter for the output data.
+        param_input: Name of the kernel's input parameter.
+        param_output: Name of the kernel's output parameter.
         kernel_spec: The model's kernel spec.
         coupled_sites: The sites at which the kernel computes across observations.
         observed_sites: The sample sites that a trace observed.
         num_devices: Number of devices the call runs on.
-        plan_cache: The outcomes of the abstract traces of earlier calls, by the
-            call's shapes and constants; a new outcome is added to it.
+        plan_cache: Outcomes of earlier calls' abstract traces, keyed by shapes and
+            constants; updated in place.
 
     Returns:
         The sharding strategy and the batch size, ``None`` for a data loader.
     """
     if not isinstance(X, ArrayLike):
-        # A data loader's batches split the rows, except one array loader batch on
-        # one device, and no rerun can keep them whole
+        # Loader batches split the rows (unless one `ArrayLoader` batch on one
+        # device), and no rerun can keep them whole
         if coupled_sites and not (
             num_devices == 1
             and isinstance(X, ArrayLoader)
@@ -164,7 +160,7 @@ def _plan_execution(
         and v.ndim >= min_aligned_ndim
         and v.shape[1] == n_obs
     )
-    # Under `obs`, several devices or batches split the rows
+    # Whether `obs` would split the rows over devices or batches
     splits = num_devices > 1 or (
         batch_size < n_obs
         if batch_size is not None
@@ -197,14 +193,13 @@ def _plan_execution(
             )
             shard_axis, batch_size = "draw", None
         elif conditioned:
-            # One batch keeps the rows whole, but under `obs` the streamer can
-            # reject a site set from a whole `condition` value as having no
-            # observation axis; `draw` keeps them whole and checks only the output
+            # One batch keeps the rows whole, but `obs` can reject a site set from a
+            # whole `condition` value as lacking rows; `draw` checks only the output
             shard_axis, batch_size = "draw", None
         elif batch_size is None:
             batch_size = n_obs
-    # Posterior sites a call under `obs` replicates, deterministic and scalar ones
-    # aside; their sizes matter only when the rows may be split or the batch is open
+    # Posterior sites `obs` replicates, deterministic and scalar ones aside; their
+    # sizes matter only if the rows may be split or the batch size is open
     latent = sorted(
         k
         for k, v in (posterior or {}).items()
@@ -213,14 +208,11 @@ def _plan_execution(
     if (return_sites or latent) and (
         shard_axis == "obs" or param_output in return_sites
     ):
-        # A site without the observation axis, such as a global deterministic site,
-        # has no rows to split, and a posterior site whose size follows the rows
-        # without one value per row, such as a random walk's increments in a plate
-        # of one row fewer, fits no device's rows. Abstract traces of this call, at
-        # its rows and at one row fewer, as in a device batch, tell the sites that
-        # follow the rows: an earlier trace may have had other arguments, and a
-        # global site may match the row count. Under `draw`, which keeps the rows
-        # whole and passes every argument whole, only the output is checked.
+        # Return sites without rows cannot be split, and posterior sites sized by the
+        # rows but not one per row (a random walk's increments) fit no device's rows.
+        # Traces at n_obs and n_obs - 1 rows tell which sites follow the rows: earlier
+        # traces may have had other arguments, and a global site may match the row
+        # count. `draw` keeps rows and arguments whole, so only the output is checked.
         n_split = n_obs if shard_axis == "obs" else None
         kwargs_rows, kwargs_const = _group_kwargs(kwargs or {}, n_obs=n_split)
         constants, fields = _split_intervention(intervention, n_split)
@@ -271,8 +263,8 @@ def _plan_execution(
                 leaves,
             )
 
-        # Whether each device evaluates one row fewer than the input, where draws
-        # that fit those rows would pass
+        # Whether each device evaluates n_obs - 1 rows, where draws fitted to that
+        # row count would pass
         fewer_rows = not return_sites and -(
             -_resolve_batch_size(
                 batch_size,
@@ -283,9 +275,8 @@ def _plan_execution(
             )
             // num_devices
         ) == (n_obs - 1)
-        # The traces depend only on the call's shapes and constants, and for a call
-        # without return sites on the rows each device evaluates, so a repeated
-        # call reuses their outcome
+        # The traces depend only on the call's shapes and constants (and, without
+        # return sites, on the rows per device), so repeated calls reuse their outcome
         key = (
             shard_axis,
             return_sites,
@@ -306,16 +297,14 @@ def _plan_execution(
             fewer_rows,
         )
         if key not in plan_cache:
-            # A call without return sites, as `log_likelihood`, traces its rows
-            # only for a latent site whose draws do not fit one row fewer, or when
-            # each device evaluates one row fewer, which would take such draws
+            # Without return sites (`log_likelihood`), the full-row trace runs only
+            # if a latent site's draws do not fit one row fewer, or under `fewer_rows`
             try:
                 shapes = shapes_at(n_obs) if return_sites else {}
-            # A kernel that runs on its batches but not on all the rows at once, such
-            # as one whose subsampling plate is smaller than the input, plans untraced,
-            # unless the call passes an array or a collection of several values whole:
-            # one as long as a device's rows would pass there, every device taking it
-            # for its own rows.
+            # A kernel that fails on all the rows but runs on its batches (a
+            # subsampling plate smaller than the input) plans untraced. An array or a
+            # collection of several values passed whole keeps the error: one as long
+            # as a device's rows would pass, each device taking it for its own rows
             except Exception:
                 if any(np.ndim(v) for v in (*leaves, *constants.values())) or any(
                     len(template) > 1 for *_, template in static
@@ -350,17 +339,18 @@ def _plan_execution(
                         and k in fewer
                         and fewer[k].shape != shapes[k].shape
                     }
-                    # The prior draws its global sites from one row
+                    # The prior probe draws global sites from one row, so the kernel
+                    # must run on one
                     if posterior is None:
                         shapes_at(1)
-                # One row has no row fewer, so a second row tells a global site of
-                # length one from a site with one value per row.
+                # One row has no row fewer; two rows tell a global site of length one
+                # from a site with one value per row
                 elif shapes and shard_axis == "obs":
                     per_row &= {
                         k for k, v in shapes_at(2).items() if v.shape[:1] == (2,)
                     }
-            # A kernel that does not run on fewer rows, such as one whose plate size
-            # is a fixed count, cannot be split either; one row is never split.
+            # A kernel that fails on fewer rows (a fixed plate size) cannot be split;
+            # one row never is
             except Exception:
                 failed = n_obs > 1
             plan_cache[key] = (
@@ -369,8 +359,8 @@ def _plan_execution(
                 follows,
             )
         unsplit, failed, follows = plan_cache[key]
-        # A posterior site whose draws do not fit the rows fails as on one batch,
-        # though device batches with the fitted row count would take them.
+        # Draws that do not fit the rows fail as on one batch, though device batches
+        # of the fitted row count would take them
         for k, shape in sorted(follows.items()):
             draws = (posterior or {})[k].shape[1:]
             if (

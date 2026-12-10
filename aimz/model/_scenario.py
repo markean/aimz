@@ -45,8 +45,8 @@ def _build_scenario(
 ) -> dict[str, object]:
     """Build a scenario, as :meth:`~aimz.ImpactModel.build_scenario` documents.
 
-    ``own`` names the parameters of the predictive methods themselves, which are no
-    inputs of the kernel.
+    ``own`` names the predictive methods' own parameters, such as ``X`` and
+    ``intervention``; the other arguments are the kernel's keyword arguments.
     """
     if not isinstance(args.get("X"), ArrayLike):
         msg = (
@@ -63,7 +63,7 @@ def _build_scenario(
             f"{X.shape}."
         )
         raise ValueError(msg)
-    # The inputs by name: the input, its features, and the keyword arrays
+    # Editable inputs by name, as (argument, column): `X`, its features, keyword arrays
     inputs: dict[str, tuple[str, int | None]] = {"X": ("X", None)}
     if X.ndim > 1:
         for j in range(X.shape[1]):
@@ -96,7 +96,7 @@ def _build_scenario(
     for name, change in changes.items():
         for each in treatments.get(name, (name,)):
             if each not in inputs:
-                # The treatments whose inputs can all be edited, then the other inputs
+                # List the fully editable treatments first, then the other inputs
                 names = [t for t in treatments if {*treatments[t]} <= inputs.keys()]
                 names += [i for i in inputs if i not in names]
                 msg = (
@@ -146,8 +146,8 @@ def _check_scenario(
 ) -> dict[str, object]:
     """Compare two scenarios, as :meth:`~aimz.ImpactModel.check_scenario` documents.
 
-    ``own`` names the parameters of the predictive methods themselves, which are no
-    inputs of the kernel.
+    ``own`` names the predictive methods' own parameters, such as ``X`` and
+    ``intervention``; the other arguments are the kernel's keyword arguments.
     """
     if not all(
         isinstance(args.get("X"), ArrayLike)
@@ -223,7 +223,7 @@ def _check_scenario(
                 tree.structure(a) != tree.structure(b)
                 or not all(map(np.array_equal, tree.leaves(a), tree.leaves(b)))
             )
-        # A change as a whole voids the pairs read before it, a feature's own apart
+        # A whole change voids the name's earlier pairs, except a feature column's own
         whole[name] = whole.get(name, False) or differs
         if differs and name in stacked:
             stacked[name] = stacked[name][:1] if name in columns else []
@@ -312,7 +312,7 @@ def _check_scenario(
             f"{', '.join(map(repr, sorted(per_obs)))}."
         )
         raise ValueError(msg)
-    # As a Python float, a float64 is compared in the input's precision
+    # A float64 scalar becomes a Python float, so it compares in the input's precision
     zero = {
         name: float(array)
         if (array := np.asarray(value)).ndim == 0 and array.dtype == np.float64

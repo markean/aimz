@@ -12,7 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Model implementations."""
+"""The impact model and its metadata classes."""
 
 from aimz.model.causal_card import CausalCard
 from aimz.model.impact_model import ImpactModel

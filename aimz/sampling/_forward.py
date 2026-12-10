@@ -42,10 +42,9 @@ def _sample_forward(
 ) -> dict[str, Array]:
     """Draw forward samples from a model, one trace per key in ``rng_keys``.
 
-    Each draw conditions on its row of ``samples``, deterministic and observed sites
-    excepted. Under a trace the draws run as one :external:func:`jax.lax.map` loop;
-    eagerly they are vectorized with :external:func:`jax.vmap`, since an eager
-    ``lax.map`` would cache a program per call.
+    Each draw conditions its latent sites on its row of ``samples``. Draws run under
+    :external:func:`jax.lax.map` inside a trace and under :external:func:`jax.vmap`
+    eagerly, since an eager ``lax.map`` caches a program per call.
 
     Args:
         model: A probabilistic model with NumPyro primitives.
@@ -65,8 +64,8 @@ def _sample_forward(
         model = substitute(model, data=params)
     if intervention:
         model = do(model, data=intervention)
-    # A plate given fewer rows than its subsample size, such as a device's share of the
-    # rows, takes them in order
+    # A plate smaller than its subsample size, as over a device's share of the rows,
+    # takes all its rows in order
     model = substitute(
         model,
         substitute_fn=lambda msg: (
