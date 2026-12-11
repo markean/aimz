@@ -528,9 +528,12 @@ def test_predict_untraced_kernel(monkeypatch: pytest.MonkeyPatch) -> None:
         ArrayDataset(X=X),
         rng_key=random.key(1),
         batch_size=6,
-        shuffle=False,
+        shuffle=True,
     )
-    with pytest.warns(OutputWarning, match="batches of a data loader split"):
+    with (
+        pytest.warns(OutputWarning, match="batches of a data loader split"),
+        pytest.warns(OutputWarning, match="The data loader shuffles"),
+    ):
         im.predict(loader, store="memory", progress=False)
 
     # A deterministic site of an imported posterior is recomputed, so nothing reruns
@@ -548,7 +551,8 @@ def test_predict_untraced_kernel(monkeypatch: pytest.MonkeyPatch) -> None:
         dt = im.predict(X, batch_size=6, store="memory", progress=False)
     assert dt.posterior_predictive.attrs["shard_axis"] == "obs"
 
-    # On one device, one batch of an array loader splits nothing, so it does not warn
+    # On one device, one batch of an array loader splits nothing and keeps the order of
+    # a shuffling loader, so it does not warn
     monkeypatch.setattr("aimz.model.impact_model.local_device_count", lambda: 1)
     X = np.linspace(0.0, 3.0, 12, dtype=np.float32)
     im = ImpactModel(gp, rng_key=random.key(0), inference=make_svi(gp))
@@ -558,7 +562,7 @@ def test_predict_untraced_kernel(monkeypatch: pytest.MonkeyPatch) -> None:
         ArrayDataset(X=X),
         rng_key=random.key(1),
         batch_size=12,
-        shuffle=False,
+        shuffle=True,
     )
     with warnings.catch_warnings():
         warnings.simplefilter("error", OutputWarning)
