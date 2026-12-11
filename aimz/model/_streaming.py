@@ -90,7 +90,6 @@ class _WriteRequest:
     artifact_path: Path | None
     """Zarr group path for the results; ``None`` accumulates them in host memory."""
     progress: bool
-    loader_rng_key: Array
     kwargs: dict[str, object]
     dims: Mapping[str, Sequence[str]] = field(default_factory=dict)
     """Names of the dimensions after the draw axis, by site, for the Zarr arrays."""
@@ -258,7 +257,7 @@ class _OutputStreamer:
             y=y,
             param_input=self._ctx.param_input,
             param_output=self._ctx.param_output,
-            rng_key=req.loader_rng_key,
+            rng_key=None,
             batch_size=req.batch_size,
             shuffle=False,
             **req.kwargs,
