@@ -26,15 +26,12 @@ class CausalCard:
     """The causal scope a modeler declares for an :class:`~aimz.ImpactModel`.
 
     aimz derives none of this from the kernel: the card records what the modeler
-    asserts and travels with the model. Only ``features``, ``treatments`` and
+    asserts and travels with the model. Only ``features``, ``treatments``, and
     ``post_treatment`` enter the scenario methods. Setting a card on a model whose
     kernel has been traced checks the names the treatments span and ``unit``; a card
     set before the first trace is not checked. The other fields are for readers of the
     model. Sequences are stored as tuples, ``treatments`` as a mapping of names to
     tuples, and a single name may be given as a string.
-
-    Raises:
-        ValueError: If a feature name is repeated or a treatment spans no name.
 
     Attributes:
         features: Names of the columns of ``X``, in order. Each must be unique and
@@ -55,6 +52,9 @@ class CausalCard:
         adjustment: Names the modeler claims adjust for confounding.
         extra: Anything else, such as notes, stored untouched. A key JSON cannot hold,
             such as a tuple, makes :func:`~aimz.mlflow.save_model` fail.
+
+    Raises:
+        ValueError: If a feature name is repeated or a treatment spans no name.
 
     Examples:
         >>> from aimz import CausalCard

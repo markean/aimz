@@ -253,7 +253,9 @@ def test_estimate_effect_scenario_compatibility(
                 args_intervention=args_intervention,
                 on_batch=True,
             )
-        assert any("'mu' have other dimension names" in str(w.message) for w in record)
+        assert any(
+            "'mu' have different dimension names" in str(w.message) for w in record
+        )
         w, mu = effect.posterior_predictive["w"], effect.posterior_predictive["mu"]
         assert w.dims == ("chain", "draw", "w_dim_1")
         assert mu.dims == ("chain", "draw", "obs", f"mu_dim_{i}")

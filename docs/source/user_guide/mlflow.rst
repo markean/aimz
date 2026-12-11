@@ -2,8 +2,8 @@ MLflow Integration
 ==================
 
 MLflow_ is an open-source platform for managing the end-to-end machine learning lifecycle (experiment tracking, model packaging, and deployment).
-aimz provides first-class MLflow support with built-in automatic logging and model management, making it easy to integrate into production workflows.
-This page shows how to use the ``aimz.mlflow`` subpackage, including autologging, customizing logged information, and saving and loading models for reproducible inference.
+aimz integrates with MLflow through the ``aimz.mlflow`` subpackage for automatic run logging and model packaging.
+This guide covers autologging, manual model saving and loading, and serving through the PyFunc interface.
 
 The integration offers two complementary layers:
 
@@ -76,7 +76,7 @@ Artifacts
 * Contents inside the MLflow Model artifact:
 
   - Pickled model (requires ``cloudpickle``; logged if ``log_models=True``)
-  - The model's :class:`~aimz.model.CausalCard`, when one is attached, recorded under the ``aimz`` flavor of the ``MLmodel`` file as ``causal_card``, so that its declared scope can be read without unpickling the model
+  - The model's :class:`~aimz.CausalCard`, when one is attached, recorded under the ``aimz`` flavor of the ``MLmodel`` file as ``causal_card``, so that its declared scope can be read without unpickling the model
   - Conda / requirements / Python environment descriptors (for reproducibility)
   - Optional input example and signature (if ``log_input_examples`` or ``log_model_signatures`` are enabled and ``log_models=True``), where:
 

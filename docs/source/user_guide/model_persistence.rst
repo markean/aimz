@@ -83,9 +83,10 @@ Pickling the :class:`~aimz.ImpactModel` alone also stores training data, because
 Deserialization
 ---------------
 
-Load a previously saved :class:`~aimz.ImpactModel` (and optionally its input data) from disk in a fresh new session or different runtime environment.
-To use the loaded model correctly, the same dependencies, imports, and any constants or variables that the ``model`` relied on when it was saved must be available.
-Any JAX array, whether part of the :class:`~aimz.ImpactModel` or the input data, will be placed on the default device.
+Load a previously saved :class:`~aimz.ImpactModel` (and optionally its input data) from disk in a fresh session or another runtime environment with compatible package versions.
+A kernel defined in ``__main__`` (such as in a script or notebook, as here) is serialized by value along with the globals it references.
+A kernel imported from a module is serialized by reference instead, so that module must be importable when loading.
+Any JAX array, whether part of the :class:`~aimz.ImpactModel` or the input data, is placed on the default device.
 
 .. jupyter-execute::
     :hide-output:
@@ -93,9 +94,6 @@ Any JAX array, whether part of the :class:`~aimz.ImpactModel` or the input data,
     from pathlib import Path
 
     import cloudpickle
-    import jax.numpy as jnp
-    import numpyro.distributions as dist
-    from numpyro import sample
 
     with Path("model.pkl").open("rb") as f:
         im, X, y = cloudpickle.load(f)

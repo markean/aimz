@@ -17,7 +17,7 @@ The prior predictive sampling methods perform forward sampling based on the mode
 
 Unlike :meth:`~aimz.ImpactModel.fit` or :meth:`~aimz.ImpactModel.fit_on_batch`, :meth:`~aimz.ImpactModel.sample` does not modify the internal ``posterior`` attribute.
 It is primarily intended for drawing posterior samples from a fitted model using variational inference.
-Users can update the internal posterior manually by passing the samples obtained from :meth:`~aimz.ImpactModel.sample` to :meth:`~aimz.ImpactModel.set_posterior_sample` without retraining the model.
+To update the stored posterior without retraining, pass the dictionary returned by :meth:`~aimz.ImpactModel.sample` (with ``return_datatree=False``) to :meth:`~aimz.ImpactModel.set_posterior_sample`.
 
 The posterior predictive sampling methods serve as convenient aliases for :meth:`~aimz.ImpactModel.predict_on_batch` and :meth:`~aimz.ImpactModel.predict`, respectively.
 

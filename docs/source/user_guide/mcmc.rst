@@ -53,17 +53,14 @@ We set up a linear regression model and create synthetic data for both features 
 MCMC Sampling and Prediction
 ----------------------------
 
-MCMC sampling can be performed using the :class:`~aimz.ImpactModel` class by setting the ``inference`` argument to :external:class:`~numpyro.infer.mcmc.MCMC`.
-Users can configure the sampler, warm-up steps, and other MCMC-specific parameters.
-Calling :meth:`~aimz.ImpactModel.fit_on_batch` initiates the sampling process.
-Internally, aimz executes the sampler via the :external:meth:`~numpyro.infer.mcmc.MCMC.run` method and stores the posterior samples using :external:meth:`~numpyro.infer.mcmc.MCMC.get_samples`.
-The sampler's draws are then kept in host memory, so ``im.inference.get_samples()`` returns NumPy arrays.
-:meth:`~aimz.ImpactModel.fit_on_batch` and :meth:`~aimz.ImpactModel.sample` pass the data to :external:meth:`~numpyro.infer.mcmc.MCMC.run` as keyword arguments of the kernel, converting NumPy arrays to new JAX arrays in every call and passing JAX arrays as given.
+Pass an :external:class:`~numpyro.infer.mcmc.MCMC` instance (configured with your sampler, warm-up steps, and chain count) as the ``inference`` argument of :class:`~aimz.ImpactModel`.
+Calling :meth:`~aimz.ImpactModel.fit_on_batch` runs the sampler via :external:meth:`~numpyro.infer.mcmc.MCMC.run` and stores the posterior draws from :external:meth:`~numpyro.infer.mcmc.MCMC.get_samples`.
+aimz moves the sampler's draws to host memory, so ``im.inference.get_samples()`` returns NumPy arrays.
+:meth:`~aimz.ImpactModel.fit_on_batch` and :meth:`~aimz.ImpactModel.sample` pass the data to :external:meth:`~numpyro.infer.mcmc.MCMC.run` as keyword arguments of the kernel, converting NumPy arrays to new JAX arrays on every call and passing JAX arrays as given.
 
-Note that calling :meth:`~aimz.ImpactModel.fit` with :external:class:`~numpyro.infer.mcmc.MCMC` as the inference method will raise a :exc:`TypeError`, as this method is intended for mini-batch training or subsampling.
-The :attr:`~aimz.ImpactModel.posterior` property holds the samples combined across chains (``num_chains``).
-The returned output trees keep the chains along their ``chain`` dimension, so chain-aware diagnostics such as R-hat work on them directly.
-Posterior predictive sampling can be performed using the :meth:`~aimz.ImpactModel.predict` or :meth:`~aimz.ImpactModel.predict_on_batch` methods.
+Calling :meth:`~aimz.ImpactModel.fit` with :external:class:`~numpyro.infer.mcmc.MCMC` raises a :exc:`TypeError`, since :meth:`~aimz.ImpactModel.fit` is for minibatch training.
+The :attr:`~aimz.ImpactModel.posterior` property holds the samples combined across chains (``num_chains``), whereas returned output trees preserve the ``chain`` dimension so chain-aware diagnostics such as R-hat work on them directly.
+Generate posterior predictive samples with :meth:`~aimz.ImpactModel.predict` or :meth:`~aimz.ImpactModel.predict_on_batch`.
 
 .. jupyter-execute::
 
@@ -81,7 +78,7 @@ Posterior predictive sampling can be performed using the :meth:`~aimz.ImpactMode
 Using External MCMC Samples
 ---------------------------
 
-Users can run MCMC sampling directly using `NumPyro`_ and then insert the posterior samples into an :class:`~aimz.ImpactModel` instance using the :meth:`~aimz.ImpactModel.set_posterior_sample` method for downstream analysis.
+You can also run MCMC directly in `NumPyro`_ and attach the resulting posterior draws via :meth:`~aimz.ImpactModel.set_posterior_sample` for downstream analysis.
 For example:
 
 .. jupyter-execute::

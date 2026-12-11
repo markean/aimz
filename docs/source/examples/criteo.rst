@@ -4,7 +4,7 @@ Scalable Predictive Sampling
 This example uses the `Criteo Uplift Prediction dataset <https://ailab.criteo.com/criteo-uplift-prediction-dataset/>`_, a large-scale advertising benchmark with approximately 14 million observations, to demonstrate aimz's scalable inference pipeline: minibatch stochastic variational inference (SVI) with :meth:`~aimz.ImpactModel.fit`, streaming posterior predictive sampling to Zarr_ with :meth:`~aimz.ImpactModel.predict`, and deterministic resource cleanup with :meth:`~aimz.ImpactModel.cleanup`.
 
 The model is a Bayesian neural network (BNN) built with `Flax <https://flax.readthedocs.io/>`_ and lifted into NumPyro_ through :external:func:`~numpyro.contrib.module.random_nnx_module`.
-Treatment is passed as an input feature, and the :class:`~aimz.ImpactModel` API handles batched training and prediction without requiring changes to the model code.
+Treatment is passed as a separate keyword argument and concatenated with the features inside the kernel, while :class:`~aimz.ImpactModel` handles batched training and prediction without changes to the model code.
 
 .. code-block:: python
 
@@ -103,7 +103,7 @@ Model: Bayesian Neural Network
 
 The model is a three-layer multilayer perceptron (MLP) with ReLU activations.
 The architecture is intentionally small (32 hidden units) to keep training fast.
-Treatment is concatenated with the 12 features as an input column, making this an S-learner: a single model that learns the conditional outcome distribution as a function of both covariates and treatment status.
+Inside the kernel, the ``treatment`` argument is concatenated with the 12 features of ``X`` into a 13-column input to the network, making this an S-learner: a single model that learns the conditional outcome distribution as a function of both covariates and treatment status.
 
 :external:func:`~numpyro.contrib.module.random_nnx_module` places a prior over the network parameters, and the ``plate`` construct with ``subsample_size`` enables minibatch SVI by scaling the log-likelihood contribution of each batch to the full dataset.
 
@@ -151,9 +151,8 @@ Treatment is concatenated with the 12 features as an input column, making this a
             deterministic("p", nnx.sigmoid(logits))
             sample("y", dist.Bernoulli(logits=logits), obs=y)
 
-The network outputs logits, which are passed to ``Bernoulli(logits=...)``.
-The 13th input column is the treatment indicator.
-During counterfactual prediction, changing this column from 0 to 1 (or vice versa) produces predictions under the alternative treatment scenario.
+The network takes the 12 features concatenated with ``treatment`` as its 13th column and outputs logits for ``Bernoulli(logits=...)``.
+During counterfactual prediction, passing ``0`` or ``1`` for the ``treatment`` keyword argument produces predictions under the alternative treatment scenario.
 
 The ``plate("obs", size=n_obs, subsample_size=len(X))`` construct declares that the current batch is a subsample of ``n_obs`` total observations.
 During minibatch training, :meth:`~aimz.ImpactModel.fit` passes minibatches to the model, so ``len(X)`` equals the current batch size and the plate scales each batch's log-likelihood to the full dataset.

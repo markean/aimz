@@ -64,7 +64,7 @@ Feature Summary
      - No
      - No
    * - Result survives the process
-     - Yes (reopenable Zarr_ artifact)
+     - Yes, with an explicit ``output_dir`` (reopenable Zarr_ artifact)
      - No
      - No
    * - Return type
@@ -94,25 +94,25 @@ Feature Summary
 
 Capability Matrix
 ^^^^^^^^^^^^^^^^^
-=============================== ===================================================== ==============================================================
-Capability                      Streaming (default)                                   On-batch (``*_on_batch``)
-=============================== ===================================================== ==============================================================
+=============================== ===================================================== ================================================================
+Capability                      Streaming (default)                                   On-batch / single-pass
+=============================== ===================================================== ================================================================
 Full dataset training           :meth:`~aimz.ImpactModel.fit`                         :meth:`~aimz.ImpactModel.fit_on_batch`
 Single training step            N/A                                                   :meth:`~aimz.ImpactModel.train_on_batch`
 Prior predictive sampling       :meth:`~aimz.ImpactModel.sample_prior_predictive`     :meth:`~aimz.ImpactModel.sample_prior_predictive_on_batch`
-Posterior sampling              :meth:`~aimz.ImpactModel.sample`                      N/A
+Posterior sampling              N/A                                                   :meth:`~aimz.ImpactModel.sample`
 Posterior predictive sampling   :meth:`~aimz.ImpactModel.predict` or                  :meth:`~aimz.ImpactModel.predict_on_batch` or
                                 :meth:`~aimz.ImpactModel.sample_posterior_predictive` :meth:`~aimz.ImpactModel.sample_posterior_predictive_on_batch`
 Log-likelihood computation      :meth:`~aimz.ImpactModel.log_likelihood`              N/A
-Effect estimation               :meth:`~aimz.ImpactModel.estimate_effect`             (consumes outputs above)
-=============================== ===================================================== ==============================================================
+Effect estimation               :meth:`~aimz.ImpactModel.estimate_effect`             :meth:`~aimz.ImpactModel.estimate_effect` (``on_batch=True``)
+=============================== ===================================================== ================================================================
 
 
 .. _result-store:
 
 Choosing a Result Store
 -----------------------
-Every streaming method accepts a ``store`` argument selecting where the streamed batches accumulate; the batched (and sharded) execution is identical either way.
+The streaming predictive and log-likelihood methods (:meth:`~aimz.ImpactModel.predict`, :meth:`~aimz.ImpactModel.sample_posterior_predictive`, :meth:`~aimz.ImpactModel.sample_prior_predictive`, and :meth:`~aimz.ImpactModel.log_likelihood`) accept a ``store`` argument selecting where the streamed batches accumulate; the batched (and sharded) execution is identical either way.
 
 Persistent (default)
 ^^^^^^^^^^^^^^^^^^^^
@@ -145,13 +145,14 @@ Passing Keyword Arguments
 The streaming methods and :meth:`~aimz.ImpactModel.fit` give each keyword argument one of two roles:
 
 * **Per-observation:** an array whose leading axis matches ``X`` is split into batches and sharded together with ``X``.
+  A list or tuple with one entry per observation is stacked into a NumPy array and batched the same way; if its entries have ragged shapes that NumPy cannot stack, the call raises a ``ValueError`` (pad them into an array, or wrap a sequence that matches ``len(X)`` by chance in a dictionary).
   With a data loader, the loader's fields play this role.
-* **Constant:** every other value is passed whole to every batch.
-  Arrays, including 0-D arrays and NumPy scalars, are traced, so their values can change between calls without recompiling, but the kernel cannot read them, for example to set a shape.
-  Other values, such as Python integers, floats, booleans, and strings, are passed as static Python values, so they can set shapes or drive control flow in the kernel.
-  A dictionary is passed whole and never split with the observations, and so is a list or tuple without one entry per observation; their leaves are traced or static by the same rules.
-  A list or tuple with one entry per observation is batched as the array NumPy stacks it into, and raises a ``ValueError`` when NumPy cannot stack it, as for entries of different shapes, so pad its entries into an array, or wrap one whose length matches the number of observations only by chance in a dictionary.
-  So give a per-observation array a keyword argument of its own: inside a dictionary, it keeps all its observations when the input is split, so :meth:`~aimz.ImpactModel.log_likelihood` on several devices and :meth:`~aimz.ImpactModel.fit` with a ``batch_size`` smaller than the input raise an error, except that :meth:`~aimz.ImpactModel.fit` with a ``batch_size`` of one gives wrong results without an error.
+* **Constant:** every other value is passed whole to every batch:
+
+  - **Arrays** (including 0-D arrays and NumPy scalars) are traced, so their values can change between calls without recompiling, though the kernel cannot read concrete values from them (for example, to set a shape).
+  - **Non-array values** (such as Python integers, floats, booleans, and strings) are passed as static Python values, so they can set shapes or drive control flow in the kernel.
+  - **Dictionaries and non-aligned sequences** (lists or tuples whose length differs from ``len(X)``) are passed whole without splitting, with their leaves traced or static by the rules above.
+    Give each per-observation array its own top-level keyword argument rather than nesting it inside a dictionary: a nested array is not split across batches or devices, which raises an error in multi-device :meth:`~aimz.ImpactModel.log_likelihood` or minibatch :meth:`~aimz.ImpactModel.fit` (and silently produces wrong results in :meth:`~aimz.ImpactModel.fit` when ``batch_size=1``).
 
 .. code-block:: python
 
@@ -293,8 +294,15 @@ To reconstruct the same :external:class:`xarray.DataTree` from the files alone, 
 
     # Sort the sites by name, split the stacked draws into `chain` and `draw` by the stored chain count, and add coordinates, as aimz does on read
     ds = xr.open_zarr(store, consolidated=False)
+    num_chains = ds.attrs.pop("num_chains", 1)
     ds = ds[sorted(ds.data_vars)]
-    ds = ds.coarsen(draw=ds.sizes["draw"] // ds.attrs["num_chains"]).construct(draw=("chain", "draw"))
+    ds = (
+        ds.coarsen(draw=ds.sizes["draw"] // num_chains).construct(
+            draw=("chain", "draw"),
+        )
+        if num_chains > 1 and "draw" in ds.sizes
+        else ds.expand_dims(dim="chain", axis=0)
+    )
     ds = ds.assign_coords({dim: np.arange(ds.sizes[dim]) for dim in ds.sizes})
 
     dt = xr.DataTree(name="root")
