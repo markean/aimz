@@ -1746,15 +1746,20 @@ class ImpactModel(BaseModel):
         # One batch covers the data, so it moves to the device once for every epoch
         if type(dataloader) is ArrayLoader and len(dataloader) == 1 and epochs > 0:
             dataloader = [_to_jax(dataloader.dataset.arrays)]
+        n_batches = (
+            len(cast("Sized", dataloader))
+            if isinstance(X, (ArrayLike, ArrayLoader))
+            else None
+        )
 
         logger.info("Performing variational inference optimization")
         losses: list[npt.NDArray] = []
         for epoch in range(epochs):
             losses_epoch: list[npt.NDArray] = []
             pbar = tqdm(
-                dataloader,
+                (item for item in dataloader),
                 desc=f"Epoch {epoch + 1}/{epochs}",
-                total=len(dataloader) if isinstance(dataloader, ArrayLoader) else None,
+                total=n_batches,
                 disable=not progress,
                 dynamic_ncols=True,
             )
