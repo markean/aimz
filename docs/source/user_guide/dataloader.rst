@@ -64,7 +64,7 @@ By default arrays are stored as supplied; pass ``to_jax=True`` to convert to JAX
 :class:`~aimz.utils.data.ArrayLoader`
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 It consumes an :class:`~aimz.utils.data.ArrayDataset` and yields one batch mapping (field name to array) at a time, satisfying the contract above.
-Batches follow the dataset order, or a fresh permutation per epoch with ``shuffle=True``, seeded from ``rng_key``.
+Batches follow the dataset order, or a fresh permutation per epoch with ``shuffle=True`` and more than one batch, seeded from ``rng_key``.
 Without shuffling, a NumPy batch is a view of the data, so writing into it changes the dataset.
 ``batch_size`` must be a positive integer; the last batch is smaller when the dataset size is not a multiple of it.
 

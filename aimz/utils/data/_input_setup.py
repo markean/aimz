@@ -214,7 +214,12 @@ def _setup_inputs(
         if y is not None:
             msg = "`y` must be `None` when `X` is already a data loader."
             raise TypeError(msg)
-        if isinstance(X, ArrayLoader) and X.shuffle and not shuffle:
+        if (
+            isinstance(X, ArrayLoader)
+            and X.shuffle
+            and not shuffle
+            and X.batch_size < len(X.dataset)
+        ):
             msg = (
                 "The data loader shuffles, so results will not follow the data order. "
                 "Create the ArrayLoader with `shuffle=False` to preserve it."

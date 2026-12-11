@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - {meth}`~aimz.ImpactModel.predict`, {meth}`~aimz.ImpactModel.sample_posterior_predictive`, and {meth}`~aimz.ImpactModel.sample_prior_predictive` now cap the `batch_size` attribute they record for an {class}`~aimz.utils.data.ArrayLoader` at its number of observations, as for an array input, instead of recording a larger `batch_size` of the loader, so that {meth}`~aimz.ImpactModel.estimate_effect` warned that scenarios with identical draws were not paired ([#605](https://github.com/markean/aimz/issues/605)).
+- {class}`~aimz.utils.data.ArrayLoader` with `shuffle=True` now keeps the dataset order when one batch covers the data, as {meth}`~aimz.ImpactModel.fit` does for an array input, instead of permuting that batch in every pass, which paired the per-observation parameters of a guide with other observations and scrambled kernels that compute across observations without a {class}`~aimz.FitWarning`. With such a loader, the streaming methods now return results in the data order without an {class}`~aimz.OutputWarning` ([#607](https://github.com/markean/aimz/issues/607)).
 
 ## [v0.18.1](https://github.com/markean/aimz/releases/tag/v0.18.1) - 2026-11-30
 

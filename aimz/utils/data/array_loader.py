@@ -40,9 +40,10 @@ _slice_rows = jit(lax.dynamic_slice_in_dim, static_argnums=2)
 class ArrayLoader:
     """Data loader yielding mappings of named arrays.
 
-    With ``shuffle``, each pass draws a new order and advances ``rng_key``. Without it,
-    a NumPy batch is a view of the data, so writing into it changes the dataset. Model
-    methods handle device placement and any padding required for sharding.
+    With ``shuffle`` and more than one batch, each pass draws a new order and advances
+    ``rng_key``. Otherwise, a NumPy batch is a view of the data, so writing into it
+    changes the dataset. Model methods handle device placement and any padding required
+    for sharding.
 
     Examples:
         >>> import numpy as np
@@ -71,7 +72,8 @@ class ArrayLoader:
             rng_key: A typed key array from :external:func:`jax.random.key`, used only
                 when ``shuffle`` is ``True``.
             batch_size: The number of samples per batch.
-            shuffle: Whether to shuffle the dataset before batching.
+            shuffle: Whether to shuffle the dataset before batching; a dataset that
+                fits in one batch keeps its order.
 
         Raises:
             ValueError: If ``batch_size`` is not a positive integer.
@@ -100,7 +102,7 @@ class ArrayLoader:
         """Yield the batches of one pass over the dataset, shuffled if asked."""
         n = len(self.dataset)
         order = None
-        if self.shuffle:
+        if self.shuffle and self.batch_size < n:
             self.rng_key, subkey = random.split(self.rng_key)
             seed = np.asarray(random.key_data(subkey))
             order = np.random.default_rng(seed).permutation(n)
