@@ -382,7 +382,10 @@ def test_predict_loader_binds_fields_by_name(
     with pytest.raises(ValueError, match="also fields of the data loader"):
         im.predict(loader, c=y, progress=False)
     no_input = ArrayLoader(ArrayDataset(c=y))
-    with pytest.raises(ValueError, match="no field named 'X'"):
+    with (
+        pytest.warns(PerformanceWarning, match="data loader's `batch_size`"),
+        pytest.raises(ValueError, match="no field named 'X'"),
+    ):
         im.predict(no_input, progress=False)
 
 
