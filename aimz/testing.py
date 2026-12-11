@@ -97,7 +97,7 @@ def make_model(*, seed: int = 0, card: CausalCard | None = None) -> ImpactModel:
 
     Args:
         seed: Seed of the model's key.
-        card: A :class:`~aimz.model.CausalCard` to attach, or ``None``.
+        card: A :class:`~aimz.CausalCard` to attach, or ``None``.
 
     Returns:
         A model with SVI, an :external:class:`~numpyro.infer.autoguide.AutoNormal`

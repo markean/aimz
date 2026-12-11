@@ -19,9 +19,9 @@ A model is saved with two flavors:
 ``aimz``
     The native flavor, which :func:`load_model` loads back as an
     :class:`~aimz.ImpactModel`.
-:py:mod:`mlflow.pyfunc`
-    For generic inference. Predictions are an :py:class:`xarray.DataTree`, or, with
-    ``return_datatree=False`` in ``params``, a dictionary of arrays that a scoring
+:external:mod:`mlflow.pyfunc`
+    For generic inference. Predictions are an :external:class:`~xarray.DataTree`, or,
+    with ``return_datatree=False`` in ``params``, a dictionary of arrays that a scoring
     server can serialize.
 """
 
@@ -176,7 +176,7 @@ def save_model(
 ) -> None:
     """Save an aimz model to a directory on the local file system.
 
-    The model's :class:`~aimz.model.CausalCard`, if any, is recorded as
+    The model's :class:`~aimz.CausalCard`, if any, is recorded as
     ``causal_card`` under the ``aimz`` flavor of the ``MLmodel`` file, so its declared
     scope can be read without unpickling the model. Card values that JSON cannot hold
     are recorded as strings.
@@ -186,8 +186,8 @@ def save_model(
         path: The local directory to save the model to.
         conda_env: {{ conda_env }}
         code_paths: {{ code_paths }}
-        mlflow_model: The :py:class:`mlflow.models.Model` to add this flavor to; by
-            default a new one.
+        mlflow_model: The :external:class:`~mlflow.models.Model` to add this flavor to;
+            by default a new one.
         signature: {{ signature }}
         input_example: {{ input_example }}
         pip_requirements: {{ pip_requirements }}
@@ -377,10 +377,10 @@ def log_model(
         model_type: {{ model_type }}
         step: {{ step }}
         model_id: {{ model_id }}
-        kwargs: Extra arguments to :py:meth:`mlflow.models.Model.log`.
+        **kwargs: Extra arguments to :external:meth:`mlflow.models.Model.log`.
 
     Returns:
-        The :py:class:`ModelInfo <mlflow.models.model.ModelInfo>` of the logged model.
+        The :external:class:`~mlflow.models.model.ModelInfo` of the logged model.
 
     Examples:
         Pass a dictionary as the input example when the kernel takes several arrays.
@@ -526,7 +526,7 @@ def load_model(model_uri: str | Path, dst_path: str | None = None) -> ImpactMode
 
 
 class _AimzModelWrapper:
-    """The :py:mod:`mlflow.pyfunc` model of an :class:`~aimz.ImpactModel`."""
+    """The :external:mod:`mlflow.pyfunc` model of an :class:`~aimz.ImpactModel`."""
 
     def __init__(self, aimz_model: ImpactModel) -> None:
         self.aimz_model = aimz_model
@@ -550,8 +550,8 @@ class _AimzModelWrapper:
                 the sampling key.
 
         Returns:
-            The :py:class:`xarray.DataTree`, or a dictionary from each site of the
-            predictive group to its array.
+            The :external:class:`~xarray.DataTree`, or a dictionary from each site of
+            the predictive group to its array.
         """
         kwargs: dict[str, Any] = {
             "store": "memory",
@@ -829,7 +829,7 @@ def autolog(
         log_input_examples: Whether to log the first rows of the training data as an
             input example with the model.
         log_model_signatures: Whether to log a
-            :py:class:`ModelSignature <mlflow.models.ModelSignature>` with the model.
+            :external:class:`~mlflow.models.ModelSignature` with the model.
         log_models: Whether to log the fitted model; input examples and signatures
             are logged only with it.
         log_datasets: Whether to log the training data as a run input.

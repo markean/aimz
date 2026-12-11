@@ -45,6 +45,13 @@ class ArrayLoader:
     changes the dataset. Model methods handle device placement and any padding required
     for sharding.
 
+    Attributes:
+        dataset: The underlying :class:`~aimz.utils.data.ArrayDataset`.
+        batch_size: Maximum number of observations yielded per batch.
+        shuffle: Whether passes with more than one batch permute the observations.
+        rng_key: Typed PRNG key advanced on each shuffling pass, or ``None`` when
+            omitted with ``shuffle=False``.
+
     Examples:
         >>> import numpy as np
         >>> from jax import random
@@ -71,7 +78,7 @@ class ArrayLoader:
             dataset: The dataset to load.
             rng_key: A typed key array from :external:func:`jax.random.key`, required
                 and used only when ``shuffle`` is ``True``.
-            batch_size: The number of samples per batch.
+            batch_size: The number of observations per batch.
             shuffle: Whether to shuffle the dataset before batching; a dataset that
                 fits in one batch keeps its order.
 

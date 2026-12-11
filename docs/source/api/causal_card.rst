@@ -1,4 +1,4 @@
-.. currentmodule:: aimz.model
+.. currentmodule:: aimz
 
 CausalCard
 ==========

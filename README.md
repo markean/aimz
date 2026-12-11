@@ -14,6 +14,7 @@
 [**User Guide**](https://aimz.readthedocs.io/latest/user_guide/index.html) |
 [**Examples**](https://aimz.readthedocs.io/latest/examples/index.html) |
 [**FAQs**](https://aimz.readthedocs.io/latest/faq.html) |
+[**API Reference**](https://aimz.readthedocs.io/latest/api.html) |
 [**Changelog**](https://aimz.readthedocs.io/latest/changelog.html)
 
 ## Overview
@@ -81,6 +82,8 @@ effect = im.estimate_effect(
     args_intervention={"X": X, "trt": 1.0},
 )
 ```
+
+For a runnable walkthrough on simulated data with a known treatment effect, see the [tutorial](https://aimz.readthedocs.io/latest/examples/tutorial.html).
 
 ## Contributing
 

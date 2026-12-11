@@ -31,6 +31,10 @@ if TYPE_CHECKING:
 class ArrayDataset:
     """Dataset of named arrays, converted to JAX arrays only with ``to_jax``.
 
+    Attributes:
+        arrays: Mapping from field names to stored JAX or NumPy arrays.
+        length: Number of observations along the leading axis.
+
     Examples:
         >>> import numpy as np
         >>> from aimz.utils.data import ArrayDataset
@@ -74,7 +78,7 @@ class ArrayDataset:
             self.arrays = {k: jnp.asarray(v) for k, v in self.arrays.items()}
 
     def __len__(self) -> int:
-        """Return the number of samples."""
+        """Return the number of observations."""
         return self.length
 
     def __getitem__(self, idx: int) -> dict[str, Array | npt.NDArray | np.generic]:

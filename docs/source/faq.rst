@@ -32,27 +32,30 @@ If you see an error like:
 it means you neither matched the defaults nor overrode them.
 Fix it by renaming your arguments to ``X`` / ``y`` or supplying ``param_input`` / ``param_output`` as shown above.
 
-The methods that take an input keep their own ``X`` and ``y`` parameters whatever the kernel calls them, so pass the input as ``X`` and the output as ``y``, also in the argument dictionaries of :meth:`~aimz.ImpactModel.estimate_effect`, as in ``{"X": X}``; the kernel's own names, such as ``features=X``, raise a ``TypeError``.
-Their other parameters, such as ``intervention``, ``condition``, and ``rng_key``, do not reach the kernel either, so rename a kernel argument that shares a name with one; a ``condition`` that is not a mapping raises a ``TypeError`` saying so.
-The batches of a data loader, in contrast, are keyed by the kernel's own names (see :doc:`user_guide/dataloader`), and so are the keyword arguments of :meth:`~aimz.ImpactModel.sample`, which it passes to the kernel under MCMC and to the guide under SVI.
+The methods that take an input keep their own ``X`` and ``y`` parameters regardless of what the kernel calls them.
+Pass the input as ``X`` and the output as ``y``, including in the argument dictionaries of :meth:`~aimz.ImpactModel.estimate_effect` (for example, ``{"X": X}``); passing the kernel's own names, such as ``features=X``, raises a ``TypeError``.
+Method parameters such as ``intervention``, ``condition``, and ``rng_key`` never reach the kernel either, so rename any kernel argument that shares one of those names; passing a non-mapping ``condition`` raises a ``TypeError`` saying so.
+Data loader batches, in contrast, are keyed by the kernel's parameter names (see :doc:`user_guide/dataloader`), and so are the keyword arguments of :meth:`~aimz.ImpactModel.sample`, which forwards them to the kernel under MCMC and to the guide under SVI.
 
 
 .. _faq-kernel-contract:
 
 What does aimz require of a kernel's signature and sites?
 ---------------------------------------------------------
-aimz calls the kernel itself, so it relies on a few rules, each checked with a :class:`~aimz.KernelValidationError` when the model is created or first traces the kernel, except that the output is checked to be an observed sample site only when the kernel is first traced with output data, as in :meth:`~aimz.ImpactModel.fit`:
+aimz calls the kernel directly and checks the following rules with a :class:`~aimz.KernelValidationError` at initialization or on the first kernel trace (checking that the output is an observed sample site once the kernel is first traced with output data, as in :meth:`~aimz.ImpactModel.fit`):
 
-* The input argument (``X``, or ``param_input``) takes no default, since every call passes it and the batches split along its leading axis.
-* The output argument (``y``, or ``param_output``) defaults to ``None``, since aimz predicts by calling the kernel without it.
-* The output is a sample site named after the output argument and observed through it, as in ``sample("y", ..., obs=y)``, since aimz finds the output by that name; a likelihood named otherwise, such as ``sample("obs", ..., obs=y)``, needs renaming.
+* The input argument (``X``, or ``param_input``) has no default, since every call supplies it and batches split along its leading axis.
+* The output argument (``y``, or ``param_output``) defaults to ``None``, since predictive methods call the kernel without it.
+* The output is a sample site named after the output argument and observed through it, as in ``sample("y", ..., obs=y)``; a likelihood site with another name, such as ``sample("obs", ..., obs=y)``, must be renamed.
 * The signature takes no ``*args``, ``**kwargs``, or positional-only parameters, since aimz passes every argument by name.
-* No site name contains ``/``, which :external:class:`~xarray.DataTree` does not allow in variable names, and no sample or deterministic site is named ``chain`` or ``draw``, the dimensions of the draws.
+* No site name contains ``/``, which :external:class:`~xarray.DataTree` disallows in variable names, and no sample or deterministic site is named ``chain`` or ``draw``.
 
-For missing outputs, mask the output's distribution, as in ``sample("y", d.mask(mask), obs=y)``, which leaves the masked observations out of the likelihood; with ``obs_mask``, NumPyro records the output as a deterministic site, which the rules above reject.
-A custom likelihood given as a :external:func:`~numpyro.primitives.factor` term named after the output passes as the output, since NumPyro records a ``factor`` term as an observed sample site, but it has nothing to draw, so a kernel that keeps it when the output is ``None`` makes the ``*_on_batch`` methods return the output with an empty last axis, as NumPyro's ``Predictive`` does, while the streaming methods can raise an error instead, as they do with the default store.
-Record the output from a generative form in that case, as the spend model of :doc:`examples/hillstrom` does.
-A custom guide takes the kernel's arguments under the same names, since aimz passes them to the guide by keyword, as to the kernel: a guide with other names or positional-only parameters, which NumPyro's own ``SVI.run`` accepts by passing them positionally, fails with a ``TypeError`` when aimz fits it.
+Additional modeling notes:
+
+* **Missing outputs:** Mask the output's distribution, as in ``sample("y", d.mask(mask), obs=y)``, to exclude masked observations from the likelihood; ``obs_mask`` instead records the output as a deterministic site, which validation rejects.
+* **Custom likelihoods:** NumPyro records a :external:func:`~numpyro.primitives.factor` term named after the output as an observed sample site, so it passes validation during fitting, but ``factor`` has nothing to draw when ``y`` is ``None``.
+  Keeping it at prediction makes ``*_on_batch`` methods return an empty trailing axis (like NumPyro's ``Predictive``) and makes streaming methods with the default persistent store raise an error; switch to a generative form when ``y is None``, as the spend model in :doc:`examples/hillstrom` does.
+* **Custom guides:** A custom SVI guide must accept the kernel's arguments under the same parameter names without positional-only parameters, because aimz calls the guide by keyword just like the kernel.
 
 A kernel without covariates, such as the eight schools model, takes another array with one value per observation as its input:
 
@@ -81,31 +84,25 @@ Can I use aimz with any `NumPyro`_ model?
 -----------------------------------------
 No.
 Most conventional models with global latents and a plate-based structure work out of the box.
-The core requirement is that every sample site in the model must have a **static shape** that does not change with the data.
-A site sized by a count read from the data, such as the number of groups, breaks this rule, and data with another count make prediction raise the ``ValueError`` described below for local latents; pass the count as a keyword argument with its fitted value.
-The forward sampler used internally requires every traced site to have a fixed shape across all sample iterations, and the default observation-sharded execution additionally requires the posterior to be **replicable** across devices.
+Every traced site must have a **fixed shape across draws** within a call, so a site's shape cannot depend on a sampled value or on a count read from a traced array.
+If a latent site's size depends on a count in the training data, such as the number of groups, pass that count as a static keyword argument (for example, a Python integer) with its fitted value; deriving it from new data with a different count makes prediction raise the ``ValueError`` described below.
 
-The most common pattern that violates this requirement is a **local latent variable**.
-A :external:func:`~numpyro.primitives.sample` call inside a :external:class:`~numpyro.primitives.plate` without ``obs=`` produces a posterior whose shape grows with the plate size along its second (observation) axis, for example ``(num_samples, n_obs)``, or ``(num_samples, n_obs, k)`` for a multi-output site.
-The default observation-sharded execution splits the observations between batches and devices, so such a posterior, which covers all of them, cannot be replicated there.
+In addition, the default observation-sharded execution (``shard_axis="obs"``) splits observations across batches and devices, which requires every latent posterior site to be **replicable** (its shape cannot depend on the number of observations).
+A **local latent variable**—an unobserved :external:func:`~numpyro.primitives.sample` call inside an observation :external:class:`~numpyro.primitives.plate`—produces a posterior whose shape grows with the observation count (for example, ``(num_samples, n_obs)`` or ``(num_samples, n_obs, k)``), so it cannot be replicated across observation shards.
 
-For **local latent variables**, :meth:`~aimz.ImpactModel.predict` and :meth:`~aimz.ImpactModel.log_likelihood` detect the incompatible posterior shape, warn, and automatically rerun under draw-parallel sharding (``shard_axis="draw"``), which never splits the observation axis.
-They tell such a site by the shape of its draws, so a global latent site whose draws happen to be as long as the number of observations reruns the call too; its results stay correct, and passing ``shard_axis="draw"`` skips the check.
-:meth:`~aimz.ImpactModel.fit` with a ``batch_size`` smaller than the input warns with a :class:`~aimz.FitWarning` when the guide does not compute such a site from the batch, as when it keeps a value per position or plate index like :external:class:`~numpyro.infer.autoguide.AutoNormal`, since its batches then pair those values with other observations.
-A guide that computes the site from each observation's inputs, such as an amortized encoder, trains on batches without the warning.
-:meth:`~aimz.ImpactModel.sample_prior_predictive` has no posterior to replicate and needs no rerun: under ``shard_axis="obs"`` it draws local latents within each batch and shares only the global latents across batches.
-See :ref:`user-guide-sharding` for how the two sharding strategies differ, when to choose each, and a worked comparison of a compatible kernel and one that triggers the rerun.
-A local latent's posterior applies only to the observations the model was fitted on.
-For an array input with another number of observations, prediction and :meth:`~aimz.ImpactModel.log_likelihood` raise a ``ValueError`` that names the site, unless the site is named in ``intervention``.
-The fitted values are reused without notice for an input with the same number of observations.
-A data loader, or an array input that the kernel does not run on as a whole, is checked one device batch at a time, so a batch that gives each device exactly the fitted number of observations passes too.
-A data loader cannot rerun under ``shard_axis="draw"``, so a call with one raises the error for the fitted observations too whenever its batches or the devices split them; pass them as an array instead.
-For an array input, the rerun also covers a local latent whose observations lie on another axis, as in nested plates, since it checks whether the shape of the site's draws follows the number of observations.
-To predict other observations, draw the site from the prior: set a posterior without it, or, if it is the only latent site, use :meth:`~aimz.ImpactModel.sample_prior_predictive`, which runs ``param`` sites at their initial values.
-If it is the only latent site of a kernel with learned ``param`` sites, such as a network, pass draws of it for the new observations to :meth:`~aimz.ImpactModel.set_posterior_sample` instead, drawn from its prior or, for a guide that computes the site from the inputs, by :meth:`~aimz.ImpactModel.sample` with the new inputs; the learned values stay in use.
-A latent site inside the body of :external:func:`~numpyro.contrib.control_flow.scan` follows NumPyro's scan instead, intervened on or not: an input with fewer observations than the fitted ones raises NumPyro's ``RuntimeError``, and one with more takes the fitted values for the leading observations and draws the rest.
+aimz handles **local latent variables** as follows (see :ref:`user-guide-sharding` for how the two sharding strategies compare and a worked example):
 
-A model with nested plates whose :external:func:`~numpyro.primitives.sample` sites are all observed (``obs=``) or whose latent shapes are fixed remains compatible; a model with a single plate containing one unobserved :external:func:`~numpyro.primitives.sample` site triggers the draw-parallel rerun.
+* **Streaming prediction and log-likelihood:** For an array input, :meth:`~aimz.ImpactModel.predict` and :meth:`~aimz.ImpactModel.log_likelihood` detect posterior sites whose shape follows the observation count (including nested plates where observations lie on another axis), emit a :class:`~aimz.PerformanceWarning`, and rerun under ``shard_axis="draw"``.
+  Passing ``shard_axis="draw"`` explicitly skips the warning, whereas a data loader cannot rerun under ``shard_axis="draw"`` and raises a ``ValueError`` whenever batches or devices split the fitted observations.
+* **Prior predictive sampling:** :meth:`~aimz.ImpactModel.sample_prior_predictive` has no posterior to replicate and needs no rerun; under ``shard_axis="obs"`` it draws local latents per batch and shares only global latents across batches.
+* **Minibatch training:** :meth:`~aimz.ImpactModel.fit` with a ``batch_size`` smaller than the dataset emits a :class:`~aimz.FitWarning` when the guide stores parameters per position or plate index (like :external:class:`~numpyro.infer.autoguide.AutoNormal`) rather than computing them from each batch's inputs (like an amortized encoder).
+* **Evaluating new observations:** A local latent's posterior applies only to the fitted observations.
+  Passing an array with a different observation count raises a ``ValueError`` naming the site (unless it is named in ``intervention``), while an input of the fitted size—or a device batch that happens to match the fitted count—reuses the fitted values without notice.
+  To predict new observations, draw the site from its prior by setting a posterior without it, or call :meth:`~aimz.ImpactModel.sample_prior_predictive` if it is the only latent site and the kernel has no learned ``param`` sites.
+  When the kernel has learned ``param`` sites (such as a neural network) and no other latents, pass prior draws—or amortized guide draws from :meth:`~aimz.ImpactModel.sample` on the new inputs—to :meth:`~aimz.ImpactModel.set_posterior_sample` so the learned ``param`` values stay in use.
+  Inside :external:func:`~numpyro.contrib.control_flow.scan`, NumPyro's ``scan`` governs instead regardless of ``intervention``: fewer observations than fitted raise a ``RuntimeError``, while extra trailing observations are drawn after the fitted prefix.
+
+Models with nested plates remain compatible under ``shard_axis="obs"`` when all :external:func:`~numpyro.primitives.sample` sites inside them are observed (``obs=``) or have fixed latent shapes.
 
 A kernel must also compute each observation from its own inputs (see :ref:`faq-cross-observation`).
 
@@ -135,18 +132,19 @@ If native support for a specific structure is important for your use case, openi
 Can my kernel compute across observations?
 ------------------------------------------
 Only when the observation axis stays whole and in order.
-aimz treats the leading axis as the observation axis and assumes observations are independent given the model parameters, so it may split and reorder that axis to scale.
-:meth:`~aimz.ImpactModel.fit` trains on batches of the observations and, when ``batch_size`` splits them, shuffles them by default.
-The streaming methods (:meth:`~aimz.ImpactModel.predict`, :meth:`~aimz.ImpactModel.sample_posterior_predictive`, :meth:`~aimz.ImpactModel.sample_prior_predictive`, and :meth:`~aimz.ImpactModel.log_likelihood`) process the input in batches and, under the default ``shard_axis="obs"``, split each batch across devices.
-A kernel that computes across observations, for example through a cumulative sum, a moving average, a value from a previous observation, or a statistic such as the mean over all observations, then sees only part of the observations or sees them out of order.
-This happens without an error or a warning, unless the kernel's trace shows the dependence: a site recorded by :external:func:`~numpyro.contrib.control_flow.scan`, or a site drawn as one event over all the observations, such as a :external:class:`~numpyro.distributions.continuous.MultivariateNormal`.
-For such a kernel and an array input, the streaming methods warn with a :class:`~aimz.PerformanceWarning` and rerun under ``shard_axis="draw"``, which keeps the observations whole and in order, while a data loader still splits them, with an :class:`~aimz.OutputWarning`, and so does :meth:`~aimz.ImpactModel.fit` with a ``batch_size`` smaller than the input, which warns with a :class:`~aimz.FitWarning`.
-The check needs a trace of the kernel, which prior predictive sampling and the first call with an array input run, so on a model whose posterior was set with :meth:`~aimz.ImpactModel.set_posterior_sample`, a data loader given to the other streaming methods before either splits such a kernel without the warning.
-:meth:`~aimz.ImpactModel.fit` and the streaming methods count only an event exactly as long as the observations they trace, the batch for :meth:`~aimz.ImpactModel.fit`, so an event over the observations that is padded beyond them, as to a multiple of eight when their number is not a multiple of eight, or offset from them, as by an anchor point, gets neither the warning of :meth:`~aimz.ImpactModel.fit` nor the rerun of the streaming methods.
-A global event that only happens to be as long as those observations, such as a weight vector with as many entries, counts neither when the kernel also runs on more observations, since a second trace on more observations shows that its length does not follow them.
-A site recorded by :external:func:`~numpyro.contrib.control_flow.cond` counts as one recorded by ``scan``, so a kernel with such a site reruns and warns the same way, even when it computes each observation from that observation's inputs alone.
-Whether a split happens depends on the input size, ``batch_size``, and the number of devices, so such a kernel can give correct results on a small input on one device and wrong results on a larger input or on several devices.
-A plate inside the body of :external:func:`~numpyro.contrib.control_flow.scan` whose ``subsample_size`` exceeds the observations it receives, as when the kernel gathers observations through its indices and :meth:`~aimz.ImpactModel.predict` or :meth:`~aimz.ImpactModel.sample_prior_predictive` splits the input, takes the observations in a random order that differs between draws, so give it no ``subsample_size`` at prediction or pass ``shard_axis="draw"``.
+aimz treats the leading axis as the observation axis and assumes observations are conditionally independent given the model parameters.
+:meth:`~aimz.ImpactModel.fit` shuffles minibatches by default whenever ``batch_size`` splits the data, and the streaming methods batch the input and split each batch across devices under ``shard_axis="obs"``.
+A kernel that computes across observations with array operations—such as a cumulative sum, a lag, a moving average, or a mean across observations—then silently sees partial or reordered data, potentially succeeding on a small input on one device and producing wrong numbers on larger inputs or multiple devices.
+
+aimz detects cross-observation dependence only when the kernel trace reveals it:
+
+* **Detected sites:** Sites recorded by :external:func:`~numpyro.contrib.control_flow.scan` or :external:func:`~numpyro.contrib.control_flow.cond`, and sites drawn as a single event across all traced observations (such as a :external:class:`~numpyro.distributions.continuous.MultivariateNormal`), are flagged as coupled across observations (even when ``cond`` computes per observation).
+  For an array input, the streaming methods emit a :class:`~aimz.PerformanceWarning` and rerun under ``shard_axis="draw"``; a data loader instead splits the observations with an :class:`~aimz.OutputWarning`, and :meth:`~aimz.ImpactModel.fit` on minibatches warns with a :class:`~aimz.FitWarning`.
+* **Event-length matching:** Only an event whose length equals the traced observation count (the batch size for :meth:`~aimz.ImpactModel.fit`) is detected.
+  An event padded beyond the observations (for example, to a multiple of eight) or offset from them (for example, by an anchor point) receives neither the ``fit`` warning nor the streaming rerun.
+  Conversely, a global event vector that merely matches the traced observation count by chance does not count either when the kernel also runs on more observations, since a second trace shows that its length stays fixed.
+* **Untraced imported posteriors:** Detection requires a kernel trace (run by prior predictive sampling or the first array-input call), so passing a data loader directly after :meth:`~aimz.ImpactModel.set_posterior_sample` on a fresh model splits the batches without warning.
+* **Subsampling plates in scan:** If a plate inside :external:func:`~numpyro.contrib.control_flow.scan` has a ``subsample_size`` larger than the slice of observations it receives when the input is split, it draws observations in a random order that varies across draws; omit ``subsample_size`` at prediction or pass ``shard_axis="draw"``.
 
 There are two ways to make such a kernel safe:
 
@@ -165,15 +163,18 @@ There are two ways to make such a kernel safe:
 
 How do I forecast from the observed history?
 --------------------------------------------
-The predictive methods call the kernel without the output, so a kernel whose recursion reads the output, as an autoregressive :external:func:`~numpyro.contrib.control_flow.scan` does, runs free at prediction: each step follows the steps it drew, not the observed ones.
-The output cannot be passed instead, since it is a reserved parameter, and an intervention on it does not condition the recursion either.
-To predict each step from the observed history, pass the history as ``condition`` to :meth:`~aimz.ImpactModel.predict` or :meth:`~aimz.ImpactModel.predict_on_batch`, also in the argument dictionaries of :meth:`~aimz.ImpactModel.estimate_effect`, as in ``im.predict(X, condition={"y": y_observed})``: the output takes those values while sampling, so the recursion reads them, also inside the body of ``scan``, and the output comes back with them.
-Inside ``scan``, a history shorter than ``X`` conditions only the leading steps, and the steps beyond it are drawn, each from the steps before it, which forecasts past the history; a longer one raises NumPyro's ``RuntimeError``.
-``condition`` takes any sample site, but a site whose values the posterior holds keeps its posterior draws, with an :class:`~aimz.OutputWarning`, so set a latent site through ``intervention`` instead.
-Conditioning the output does not draw an enumerated discrete site that the posterior does not hold, such as a mixture assignment, from its posterior given the data: the site comes from its prior given each draw, as from NumPyro's :external:class:`~numpyro.infer.util.Predictive` without ``infer_discrete``.
-For draws from its posterior, pass the site's draws from ``Predictive(..., infer_discrete=True)`` to :meth:`~aimz.ImpactModel.set_posterior_sample` with the other posterior sites.
-The values of ``condition`` are passed whole: under ``shard_axis="obs"``, a value with one entry per observation of ``X`` makes the call run under ``shard_axis="draw"``, with a :class:`~aimz.PerformanceWarning` when ``"obs"`` would split the observations, as a ``scan`` kernel does anyway, and a data loader passes such a value to each of its batches, which it does not fit.
-The history can also be passed as data: as a keyword argument that the recursion reads in place of the output, or as lag features in ``X``, such as the previous value of the output in a column.
+Predictive methods call the kernel with ``y=None``, so a recursive kernel that reads the output (such as an autoregressive :external:func:`~numpyro.contrib.control_flow.scan`) runs free by default, feeding each step its own simulated draws rather than the observed history.
+You cannot pass ``y`` directly because it is reserved, and ``intervention`` does not condition the recursion.
+Instead, pass the observed history via ``condition`` to :meth:`~aimz.ImpactModel.predict` or :meth:`~aimz.ImpactModel.predict_on_batch` (or inside :meth:`~aimz.ImpactModel.estimate_effect` scenario dictionaries), as in ``im.predict(X, condition={"y": y_observed})``.
+The output site takes those values during sampling—including inside ``scan``—and returns them in the output tree.
+
+Keep these details in mind when conditioning:
+
+* **Forecasting past the history:** Inside ``scan``, a history shorter than ``X`` conditions the leading steps and draws the remaining steps autoregressively to forecast forward, whereas a history longer than ``X`` raises NumPyro's ``RuntimeError``.
+* **Latent and discrete sites:** Conditioning a site already present in the posterior leaves its posterior draws in place with an :class:`~aimz.OutputWarning` (use ``intervention`` to override latent sites).
+  Conditioning the output also does not infer posterior draws for an enumerated discrete site missing from the posterior (such as a mixture assignment); it is drawn from its prior as in NumPyro's :external:class:`~numpyro.infer.util.Predictive` without ``infer_discrete``, so pass draws from ``Predictive(..., infer_discrete=True)`` to :meth:`~aimz.ImpactModel.set_posterior_sample` if needed.
+* **Sharding and alternatives:** ``condition`` values are passed whole, so an array with one entry per observation of ``X`` switches array inputs to ``shard_axis="draw"`` (with a :class:`~aimz.PerformanceWarning` whenever ``"obs"`` would split the observations) and does not fit a data loader's batches.
+  Alternatively, supply history as data—either as a separate keyword argument read by the recursion or as lag columns in ``X``.
 
 
 Can I use my own data loader?
@@ -228,21 +229,24 @@ A predictive output records the key and the batching that its draws depend on in
 To fully reproduce results, log the initial seed along with other artifacts.
 
 
+.. _faq-dimension-names:
+
 Why do some methods return :class:`~xarray.DataTree`?
 -----------------------------------------------------
-A :class:`~xarray.DataTree` organizes heterogeneous groups (``posterior``, ``posterior_predictive``, ``predictions``) with labeled dimensions and coordinates, facilitating I/O, slicing, and downstream analysis.
-It can also be passed to `ArviZ`_ functions.
-The dimensions of a site are named after the plates around it, for example ``obs`` for a site inside ``plate("obs", ...)``.
-Its other dimensions are named ``<site>_dim_<i>``, numbered from zero among them, so a site of shape ``(obs, 3)`` has the dimensions ``obs`` and ``<site>_dim_0``.
-To name such a dimension of a sample site, list it in the site's ``infer={"event_dims": [...]}``; a deterministic site takes no ``infer``, so its other dimensions keep the default names.
-Names that cannot apply, such as a plate named ``chain`` or ``draw``, a name shared with a site, more names than the site has dimensions, or one name with two lengths in a group, give way to the default names with an :class:`~aimz.OutputWarning`.
-A site inside the body of :external:func:`~numpyro.contrib.control_flow.scan` keeps the default names, and event dimension names listed in its ``infer`` give way with an :class:`~aimz.OutputWarning`.
-A deterministic site there keeps them only in a kernel with a sample site inside the body of a ``scan``; otherwise it is named like any other site, so when the number of steps equals the size of every plate around it, the plate names apply from its leading time axis on, each one axis early, and otherwise it keeps the default names.
-In a kernel with such a sample site, a deterministic site inside :external:func:`~numpyro.contrib.control_flow.cond` also keeps the default names.
-A default name that is itself a site of the group skips to the next free number, also with an :class:`~aimz.OutputWarning`.
-The plate names come from a trace of the kernel, which fitting and prior predictive sampling run, as does each predictive call with an array input whose arguments, told apart by their names and values other than arrays, no earlier call had, so a posterior set with :meth:`~aimz.ImpactModel.set_posterior_sample` on a new model keeps the default names only in calls with a data loader made before then.
-Trees from the streaming methods are lazy, and ArviZ functions operate on loaded arrays, so call :external:meth:`~xarray.DataTree.load` on the tree first, or on a reduced result when the tree does not fit in memory.
-If desired, you can pass ``return_datatree=False`` to methods such as :meth:`~aimz.ImpactModel.predict_on_batch` to return a plain dictionary instead.
+A :class:`~xarray.DataTree` organizes heterogeneous groups (``posterior``, ``posterior_predictive``, ``predictions``) with labeled dimensions and coordinates for I/O, slicing, downstream analysis, and `ArviZ`_ integration.
+Trees from the streaming methods are lazy, whereas ArviZ functions operate on in-memory arrays, so call :external:meth:`~xarray.DataTree.load` on the tree (or on a reduced summary when the full tree does not fit in memory) first.
+To get a plain dictionary instead, pass ``return_datatree=False`` to on-batch methods such as :meth:`~aimz.ImpactModel.predict_on_batch` or to :meth:`~aimz.ImpactModel.sample`.
+
+Site dimensions after ``chain`` and ``draw`` are named from a kernel trace as follows:
+
+* **Plates and event dimensions:** Dimensions enclosed by a :external:class:`~numpyro.primitives.plate` take the plate's name (for example, ``obs``), and remaining dimensions default to ``<site>_dim_<i>`` numbered from zero (so a site of shape ``(obs, 3)`` has dimensions ``obs`` and ``<site>_dim_0``).
+  Sample sites can name their event dimensions via ``infer={"event_dims": [...]}``; deterministic sites do not take ``infer`` and keep the default names for non-plate axes.
+* **Name conflicts:** Invalid or conflicting names—a plate named ``chain`` or ``draw``, a dimension sharing a site's name, more ``event_dims`` than available axes, or one dimension name with two different lengths in the same group—fall back to ``<site>_dim_<i>`` with an :class:`~aimz.OutputWarning`.
+  If a default ``<site>_dim_<i>`` name itself collides with another site in the group, it skips to the next free index with an :class:`~aimz.OutputWarning`.
+* **Control flow:** Sample sites inside :external:func:`~numpyro.contrib.control_flow.scan` always use default dimension names (ignoring ``infer={"event_dims": ...}`` with an :class:`~aimz.OutputWarning`).
+  When a kernel has a sample site inside ``scan``, deterministic sites inside ``scan`` or :external:func:`~numpyro.contrib.control_flow.cond` also keep default names; when ``scan`` records deterministic sites only, enclosing plate names shift onto the leading time axis if the step count matches every enclosing plate size, and otherwise fall back to defaults.
+* **When plate names are traced:** Fitting, prior predictive sampling, and each array-input predictive call with a new combination of argument names and static values trace the kernel to record plate names.
+  On a fresh model populated via :meth:`~aimz.ImpactModel.set_posterior_sample`, only data-loader calls made before any array-input trace fall back to default dimension names.
 
 
 Why do I not see a ``posterior`` group in the output?

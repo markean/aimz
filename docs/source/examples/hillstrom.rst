@@ -195,10 +195,13 @@ The covariate coefficients are shared across treatment arms (no treatment x cova
         logit = alpha + X @ beta + tau[segment]
 
         with plate("obs", size=n_obs):
+            if y is None:
+                deterministic("p", jax.nn.sigmoid(logit))
             sample("y", dist.Bernoulli(logits=logit), obs=y)
 
 \
 
+Recording the conversion probability ``p`` only when ``y is None`` makes it available at prediction time without storing 64,000 per-customer values in every MCMC posterior draw.
 The parameter ``tau[0]`` corresponds to the control group (No E-Mail), ``tau[1]`` to the Men's E-Mail, and ``tau[2]`` to the Women's E-Mail.
 The global intercept ``alpha`` and segment shifts ``tau`` are not separately identifiable, but the treatment-effect contrasts :math:`\tau_1 - \tau_0` and :math:`\tau_2 - \tau_0` are always identified.
 While those contrasts live on the logit scale, our target estimand is the **Average Treatment Effect (ATE)** on the outcome scale, computed by predicting potential outcomes under counterfactual treatment assignments and averaging over observations.
@@ -249,12 +252,12 @@ Each campaign is compared with the control group.
 
 \
 
-Averaging the per-observation differences over all customers gives the ATE posterior, one value per draw, fully propagating parameter uncertainty.
+Averaging the per-observation conversion-probability differences ``p`` over all customers gives the ATE posterior, one value per draw, propagating parameter uncertainty without the Bernoulli draw noise of ``y``.
 
 .. jupyter-execute::
 
     ate_conv = xr.Dataset(
-        {name: eff.posterior_predictive["y"].mean("obs") for name, eff in effect_conv.items()},
+        {name: eff.posterior_predictive["p"].mean("obs") for name, eff in effect_conv.items()},
     )
     azs.summary(ate_conv, kind="stats", ci_prob=0.95, ci_kind="hdi", round_to=4)
 
@@ -436,7 +439,7 @@ Estimating Treatment Effects on Spend
 -------------------------------------
 
 We repeat the same counterfactual procedure as for conversion, now using the spend model.
-Averaging the per-observation spend differences gives the ATE posterior in dollars.
+Here we average the simulated spend differences ``y`` across all 64,000 customers to obtain the ATE posterior in dollars (recording the analytical expectation ``jax.nn.sigmoid(logit) * jnp.exp(mu + 0.5 * sigma**2)`` in a deterministic site would remove the remaining simulation noise).
 
 .. jupyter-execute::
 

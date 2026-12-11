@@ -278,8 +278,8 @@ def _plan_execution(
                 leaves,
             )
 
-        # Whether each device evaluates n_obs - 1 rows, where draws fitted to that
-        # row count would pass
+        # Whether each device's batch has size n_obs - 1, which would otherwise mask
+        # a posterior site of length n_obs - 1 (such as random-walk increments).
         fewer_rows = not return_sites and -(
             -_resolve_batch_size(
                 batch_size,

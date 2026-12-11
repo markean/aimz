@@ -2,7 +2,7 @@ Output Directory Cleanup
 ========================
 
 The streaming methods of :class:`~aimz.ImpactModel` persist results (e.g., posterior predictive samples, predictions) to disk by default (``store="persistent"``) to support large datasets and memory efficiency.
-Each of these methods accepts an ``output_dir`` parameter (see :doc:`streaming_and_on_batch` for broader I/O behavior of them).
+Each of these methods accepts an ``output_dir`` parameter (see :doc:`streaming_and_on_batch` for their broader I/O behavior).
 This page focuses on managing the temporary directory created when the user does not supply ``output_dir`` and on the :meth:`~aimz.ImpactModel.cleanup` method, as well as the :meth:`~aimz.ImpactModel.cleanup_models` class method, which removes temporary directories for all live model instances.
 
 
@@ -22,13 +22,13 @@ Example Layout (implicit temp root)::
 
 If the user provides ``output_dir``, that directory becomes the root, and it will be created if it does not already exist.
 The same timestamped subdirectory pattern is used there (e.g., ``my_runs/20250917T013040123456Z_predict``).
-An explicit ``output_dir`` is **not** deleted by :meth:`~aimz.ImpactModel.cleanup`, since it is assumed that the user intends to manage its lifecycle manually.
+An explicit ``output_dir`` is **not** deleted by :meth:`~aimz.ImpactModel.cleanup`, since you manage its lifecycle directly.
 Calls made with ``store="memory"`` bypass all of this: they write nothing and never create the temporary root.
 
 
 Cleanup Behavior
 ----------------
-Removes only the internally created **temporary** root directory, including all its timestamped subdirectories.
+:meth:`~aimz.ImpactModel.cleanup` removes only the internally created **temporary** root directory, including all its timestamped subdirectories.
 The path of the removed directory is logged for reference.
 If no temporary directory exists, or if it has already been removed, the method is a no-op.
 

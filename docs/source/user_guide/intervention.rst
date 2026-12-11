@@ -8,25 +8,22 @@ For prior or posterior predictive scenarios, :meth:`~aimz.ImpactModel.estimate_e
 Interventions
 -------------
 The ``intervention`` argument maps sample site names to replacement values, for example ``{"z": 0.0}``.
-The predictive methods apply this mapping through NumPyro_'s :external:class:`~numpyro.handlers.do` effect handler, so downstream computations use the specified values without requiring changes to the kernel.
-This includes deterministic downstream sites.
+The predictive methods apply this mapping through NumPyro_'s :external:class:`~numpyro.handlers.do` effect handler, so downstream computations—including deterministic sites—use the specified values without requiring changes to the kernel.
 You can intervene on multiple sites in the same call.
-A site named in ``intervention`` that is also a return site, as the output is by default, comes back with its own draws, as :external:class:`~numpyro.handlers.do` records them, not with the set value: under the posterior predictive, for a site the posterior holds, its posterior draws, with the fitted number of observations for a site with one value per observation, and otherwise the data passed for the site or fresh draws from its distribution.
-The call warns about it with an :class:`~aimz.OutputWarning`, and its effect in :meth:`~aimz.ImpactModel.estimate_effect` is zero or noise, so leave it out of ``return_sites`` and read the effect from the sites downstream of it.
-A sample site inside the body of :external:func:`~numpyro.contrib.control_flow.scan` is the exception: NumPyro's :external:class:`~numpyro.handlers.do` does not reach it, so an intervention on it changes no draw, and no warning says so.
-To vary such a treatment, pass it as a keyword argument of the kernel and add it to the output through deterministic computations in the body; read only into the distribution of a latent site there, it changes nothing either.
-A site that the kernel already intervenes on, with a :external:class:`~numpyro.handlers.do` inside or around it, cannot be named in ``intervention``: two ``do`` handlers on one site recurse in NumPyro_, so the call raises a ``RecursionError``.
-To vary such a value, remove the kernel's own ``do`` or pass its value as a keyword argument of the kernel.
 
-Values must broadcast to the shape expected by downstream computations.
-A scalar sets a site to the same value for every observation, and an array whose leading axis matches the number of observations sets a different value for each observation.
-For example, a length-``N`` site can take a replacement array of shape ``(N,)``.
-The streaming methods batch and shard such arrays together with an array ``X``, so per-observation interventions also work on inputs processed in several batches.
-Any other value is applied whole to every batch, as is every value when ``X`` is a data loader.
-The rule goes by shape alone, so a global site whose length happens to equal the number of observations is also treated as per-observation; pass ``shard_axis="draw"`` or use an ``_on_batch`` method to apply it whole.
-An intervention value is shared by every draw, so it cannot set a site per draw.
-A value with one entry per draw usually fails with a shape error that names no site, but it can also run without one, as when the number of draws equals the number of observations and the value is read as one value per observation.
-To change one component of a vector site and keep the posterior draws of the others, pass the change as a keyword argument that the kernel applies to that component, such as a factor on one coefficient, or set edited posterior draws with :meth:`~aimz.ImpactModel.set_posterior_sample`, which replace the fitted ones until set again.
+Keep three :external:class:`~numpyro.handlers.do` behaviors in mind:
+
+* **Intervened return sites:** A site named in ``intervention`` that is also returned (such as the output site by default) comes back with its own draws rather than the replacement value, as :external:class:`~numpyro.handlers.do` records it—its posterior draws if the posterior holds the site, or the observed data or fresh draws otherwise.
+  The call emits an :class:`~aimz.OutputWarning`, and its contrast in :meth:`~aimz.ImpactModel.estimate_effect` is zero or noise; omit the intervened site from ``return_sites`` and read the effect from downstream sites instead.
+* **Sites inside scan:** NumPyro's ``do`` handler does not reach sample sites inside a :external:func:`~numpyro.contrib.control_flow.scan` body, so intervening on one changes no draw and emits no warning.
+  Pass such a treatment as a keyword argument of the kernel and route it to the output through deterministic computations in the body (feeding it only into the distribution of a latent site inside ``scan`` changes nothing either).
+* **Sites already wrapped in do:** Naming a site that the kernel itself sets with :external:class:`~numpyro.handlers.do` causes two ``do`` handlers on the same site to recurse in NumPyro_ and raise a ``RecursionError``; remove the kernel's ``do`` or pass the value as a keyword argument.
+
+Replacement values must broadcast to the shape expected by downstream computations.
+A scalar sets a site to the same value for every observation, whereas an array whose leading axis matches ``len(X)`` sets one value per observation (for example, shape ``(N,)`` for a length-``N`` site) and is batched and sharded alongside an array ``X``.
+Any other value—and every value when ``X`` is a data loader—is applied whole to each batch; if a global site's leading axis happens to equal ``len(X)``, pass ``shard_axis="draw"`` or use an ``*_on_batch`` method so it is applied whole.
+Because an intervention value is shared across draws, passing one entry per draw usually raises a shape error (or is misread as per-observation when ``num_samples == len(X)``).
+To modify a single component of a vector site while keeping posterior draws for the rest, pass the adjustment as a keyword argument applied inside the kernel or update the posterior via :meth:`~aimz.ImpactModel.set_posterior_sample`.
 
 The choice of predictive method determines how the remaining sites are sampled and where results appear in the returned :class:`~xarray.DataTree`:
 
@@ -43,10 +40,9 @@ Before fitting, you can explore the model's prior predictions with ``z`` fixed a
     im = ImpactModel(model, ...)  # Supply the inference configuration.
     prior = im.sample_prior_predictive_on_batch(X, intervention={"z": 0.0})
 
-After fitting, the same mapping applies the intervention while using posterior samples for the other latent sites.
-A latent site downstream of the intervened one keeps its posterior draws and does not pass the intervention on, which :meth:`~aimz.ImpactModel.predict` warns about with :class:`~aimz.OutputWarning`; :doc:`estimands` shows how to write the kernel so that the path runs through deterministic computations.
-On a kernel built on :external:func:`~numpyro.contrib.control_flow.scan`, the warning does not fire when that path runs through a latent site inside the body, nor, for an intervened site that is observed, when the output is a site inside the body.
-A keyword argument or ``X`` that reaches the output only through a latent site that keeps its posterior draws, and an intervention whose only path to the output runs through an observed site that is not intervened on and whose data are passed, change nothing either, and no warning says so: the effect is exactly zero.
+After fitting, the same mapping applies the intervention while using posterior samples for the remaining latent sites.
+A latent site downstream of the intervened site keeps its posterior draws and blocks the intervention (emitting an :class:`~aimz.OutputWarning`, except through latent or output sites inside a :external:func:`~numpyro.contrib.control_flow.scan` body); see :doc:`estimands` for how to route effects through deterministic computations.
+Likewise, a change to ``X`` or a keyword argument that reaches the output only through posterior-fixed latent sites—or an intervention whose only path runs through a non-intervened observed site whose data are supplied—produces an effect of zero without a warning.
 Here, the baseline holds ``z`` at one and the modified scenario holds it at zero, both drawn with the same key:
 
 .. code-block:: python
@@ -162,7 +158,7 @@ See :doc:`../examples/lalonde` for a worked example in which the treatment is a 
 Declaring the Causal Scope
 --------------------------
 aimz derives nothing about identification from a kernel: which inputs are treatments, which variables are downstream of them, and which covariates adjust for confounding are the modeler's assertions.
-A :class:`~aimz.model.CausalCard` records them, so that they travel with the fitted model and a scenario can be compared against them.
+A :class:`~aimz.CausalCard` records them, so that they travel with the fitted model and a scenario can be compared against them.
 Attach it through the ``card`` argument of :class:`~aimz.ImpactModel` or the :attr:`~aimz.ImpactModel.card` property; :meth:`~aimz.ImpactModel.describe` returns it as plain values, and :func:`~aimz.mlflow.save_model` records it under the ``aimz`` flavor of the ``MLmodel`` file, where it can be read without unpickling the model.
 The card declares what the kernel cannot state, such as what a feature of an input means; what the kernel does state, the distribution of each site and the sample sites and arguments it is computed from, :meth:`~aimz.ImpactModel.describe` derives from a trace and reports beside the card.
 A treatment maps its name to the inputs it spans, for a treatment recorded in several features, so that a scenario over them is one scenario; a sequence of names declares each as a treatment of its own.
@@ -184,18 +180,22 @@ Suppose the input holds four features, of which the first two record one treatme
     )
     im = ImpactModel(model, ..., card=card)  # Supply the inference configuration.
 
-:meth:`~aimz.ImpactModel.build_scenario` builds the intervention scenario from the baseline's argument dictionary by editing its inputs by name: a treatment of the card, which edits every input it spans, a feature by its declared name, or as ``X[i]`` where no features are declared, the input ``X``, or a keyword array.
-A value is cast to the input's data type, which the edited copy keeps, a callable receives the current values and returns the new ones, and ``observations`` restricts the change to some of the observations, as a mask or as indices along the input's leading axis.
-The arrays given are never touched, so the baseline stays as it is.
-:meth:`~aimz.ImpactModel.check_scenario` takes the two argument dictionaries of :meth:`~aimz.ImpactModel.estimate_effect` and compares them without predicting anything.
-It returns the inputs that differ with the share of observations each changes, the changes the card does not declare as treatments, the share of changed observations whose new values lie outside the range the baseline observes, and the support of their presence patterns: the share of changed observations whose pattern of present treatments occurs in the baseline.
-Presence means a value other than zero, or other than the value ``absent`` names for an input whose zero moved in preprocessing, so the support says something only about inputs in which a value marks absence.
-By default the pattern is made of the card's treatments, each over the inputs it spans that hold an array with one scalar per observation in both scenarios, ``X`` standing for the input's features, and present where one of them is, or, where that leaves no group, as without a card, of the changed inputs that hold one in both, each a group of its own; ``pattern`` regroups the inputs, keeping those that belong together in one group, since a wide pattern makes support small.
-A site that ``intervention`` or ``condition`` sets in one scenario only, or to differing values that are not both arrays over the observations, has changed for every observation, and a keyword array of its name then no longer stands for the name, in the pattern or in the extrapolation share; set the site to an array with one value per observation in both scenarios to have it compared observation by observation.
-The range and the patterns are those of the baseline scenario, not of the data the model was fitted on.
-A change outside the declared treatments, where the card declares any, or grouping by a declared post-treatment variable, warns with :class:`~aimz.ScopeWarning`, which a harness can turn into an error like the other categories.
-:meth:`~aimz.ImpactModel.estimate_effect` does not run the check, so call it before the estimate, with ``by`` holding the labels the effect will be grouped by, keyed by name.
-Every value is a fact about the scenarios and the data; whether a share is acceptable is the caller's decision, and nothing here establishes that a contrast is causal.
+:meth:`~aimz.ImpactModel.build_scenario` constructs an intervention scenario from a baseline argument dictionary by editing named inputs in copies of the arrays (leaving the baseline untouched and preserving each input's dtype):
+
+* Address a card treatment (which updates every input it spans), a declared feature name (or ``X[i]`` when no features are declared), ``X`` itself, or a keyword array.
+* Pass either a replacement value (cast to the input's dtype) or a callable mapping current values to new values, and optionally pass ``observations`` (a boolean mask or integer indices) to restrict edits along the leading axis.
+
+:meth:`~aimz.ImpactModel.check_scenario` compares the baseline and intervention argument dictionaries against the card and the baseline data without running predictions (call it before :meth:`~aimz.ImpactModel.estimate_effect`, which does not run the check automatically):
+
+* **Changes and scope:** Reports which inputs differ and the share of observations changed (``changed``), plus any changed inputs not covered by declared treatments (``undeclared``) and any grouping variables in ``by`` declared post-treatment (``post_treatment``).
+  Undeclared changes (when the card declares treatments) or post-treatment grouping variables emit a :class:`~aimz.ScopeWarning`.
+* **Extrapolation and support:** Reports the share of changed observations outside the baseline scenario's observed range (``extrapolation``) and the share whose treatment presence pattern appears in the baseline scenario (``support``).
+  Both metrics compare against the supplied baseline scenario rather than the training data, and presence means any value other than zero (or other than the value specified in ``absent`` when preprocessing shifted zero).
+* **Presence-pattern grouping:** By default, ``pattern`` forms one group per card treatment across the per-observation scalar inputs it spans (with ``X`` expanding to its features), counting a group as present when any of its inputs is present; if no card treatments apply, each changed per-observation scalar input forms its own group.
+  Pass ``pattern`` explicitly to combine related inputs into a single group, since splitting a multi-column treatment across separate groups makes ``support`` artificially small.
+* **Site overrides:** Setting a site via ``intervention`` or ``condition`` in only one scenario—or to differing values that are not both per-observation arrays—marks every observation as changed and supersedes any keyword array of the same name; supply per-observation arrays in both scenarios to compare observation by observation.
+
+Every returned metric is a descriptive fact about the scenarios and baseline data; deciding whether a share is acceptable remains the caller's judgment, and passing these checks does not establish causal identification.
 
 .. code-block:: python
 

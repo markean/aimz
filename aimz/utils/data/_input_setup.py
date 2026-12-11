@@ -172,9 +172,9 @@ def _setup_inputs(
     )
 
     if isinstance(X, ArrayLike):
-        # An uncommitted array already on the accelerators a call runs on (the
-        # `set_mesh` mesh, else the default device) stays there, so batches are cut
-        # on device. On the CPU, NumPy reads it without a copy instead
+        # An uncommitted JAX array already residing on the single accelerator the call
+        # runs on (from `set_mesh` or the default device) stays on device so batches
+        # are sliced in place. On CPU, `np.asarray` wraps it without copying instead.
         default = default_device.value
         if not isinstance(default, Device):
             default = local_devices(backend=default)[0]

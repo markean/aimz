@@ -182,8 +182,8 @@ class ImpactModel(BaseModel):
                 :external:class:`~numpyro.infer.mcmc.MCMC` instance.
             param_input: Name of the ``kernel`` parameter for the input data.
             param_output: Name of the ``kernel`` parameter for the output data.
-            card: A :class:`~aimz.model.CausalCard` declaring the causal scope the
-                modeler asserts for the model, or ``None``.
+            card: A :class:`~aimz.CausalCard` declaring the causal scope the modeler
+                asserts for the model, or ``None``.
 
         Raises:
             KernelValidationError: If the kernel takes variable or positional-only
@@ -401,11 +401,13 @@ class ImpactModel(BaseModel):
 
     @property
     def card(self) -> CausalCard | None:
-        """The :class:`~aimz.model.CausalCard` declared for the model, or ``None``.
+        """The :class:`~aimz.CausalCard` declared for the model, or ``None``.
 
-        Once the kernel has been traced, setting a card checks that its unit and each
-        name its treatments span is a declared feature, the input ``X``, another kernel
-        argument, or a sample site. A card set before the first trace is not checked.
+        :setter: Attaches a card (or clears it with ``None``). Once the kernel has been
+            traced, checks that ``unit`` and each name ``treatments`` spans is a
+            declared feature, ``X``, another kernel argument, or a sample site, raising
+            a ``ValueError`` otherwise; a card set before the first trace is not
+            checked.
         """
         return self._card
 
@@ -476,8 +478,9 @@ class ImpactModel(BaseModel):
         """Variational inference result, or ``None`` if not set.
 
         :setter: Sets the :external:data:`~numpyro.infer.svi.SVIRunResult` without
-            marking the model fitted or drawing samples; :meth:`~aimz.ImpactModel.fit`
-            and :meth:`~aimz.ImpactModel.fit_on_batch` continue from its state.
+            marking the model fitted or drawing samples (:meth:`~aimz.ImpactModel.fit`
+            and :meth:`~aimz.ImpactModel.fit_on_batch` continue from its state),
+            issuing a :class:`~aimz.FitWarning` if ``losses`` contains NaN or Inf.
         """
         return self._vi_result
 
@@ -586,10 +589,10 @@ class ImpactModel(BaseModel):
         return self._specs.get(static, self._kernel_spec)
 
     def _recomputed_sites(self) -> set[str]:
-        """Return the posterior sites traced as deterministic with a value per row.
+        """Return posterior sites traced as per-observation deterministic sites.
 
-        The kernel recomputes them, so a call leaves off the devices those its trace
-        does not read.
+        Because the kernel recomputes these sites during forward passes, device
+        transfers omit them whenever the call's trace does not read their stored values.
         """
         spec = cast("KernelSpec", self._kernel_spec)
 
@@ -698,15 +701,19 @@ class ImpactModel(BaseModel):
                 default.
             return_sites: Names of the sites to return; by default the output and the
                 deterministic sites.
-            return_datatree: Return an :external:class:`~xarray.DataTree`, or a
-                :class:`dict` if ``False``.
-            **kwargs: Additional arguments passed to the model.
+            return_datatree: Whether to return an :external:class:`~xarray.DataTree`
+                instead of a :class:`dict`.
+            **kwargs: Additional arguments passed to the model; arrays are traced and
+                the rest static.
 
         Returns:
             Prior predictive samples. A tree also holds the posterior samples, if
             any; a dictionary holds only the returned sites.
 
         Raises:
+            KernelValidationError: If a traced site name contains ``/``, a sample or
+                deterministic site is named ``chain`` or ``draw``, or the output site
+                is missing or neither a sample nor a deterministic site.
             TypeError: If :attr:`~aimz.ImpactModel.param_input` or
                 :attr:`~aimz.ImpactModel.param_output` is passed as an argument.
             ValueError: If ``X`` is 0-D, or ``intervention`` names a site that is not a
@@ -716,11 +723,13 @@ class ImpactModel(BaseModel):
 
         Warns:
             OutputWarning: If the draws may not be what the call asked for: a return
-                site that is intervened on, a requested one that is missing, or an
-                output without one value per observation.
+                site that is intervened on, a requested one that is missing, an output
+                without one value per observation, or dimension names falling back to
+                defaults.
 
         See Also:
-            :meth:`~aimz.ImpactModel.sample_prior_predictive`
+            :meth:`~aimz.ImpactModel.sample_prior_predictive` for the streaming,
+            sharded counterpart.
 
         Examples:
             >>> from aimz.testing import make_data, make_model
@@ -830,6 +839,9 @@ class ImpactModel(BaseModel):
             Prior predictive samples, with the posterior samples, if any.
 
         Raises:
+            KernelValidationError: If a traced site name contains ``/``, a sample or
+                deterministic site is named ``chain`` or ``draw``, or the output site
+                is missing or neither a sample nor a deterministic site.
             TypeError: If :attr:`~aimz.ImpactModel.param_input` or
                 :attr:`~aimz.ImpactModel.param_output` is passed as an argument, or
                 ``shard_axis="draw"`` is used with a data loader ``X``.
@@ -837,22 +849,24 @@ class ImpactModel(BaseModel):
                 ``output_dir`` is invalid, ``X`` is 0-D or empty, or ``intervention``
                 names a site that is not a sample site of the kernel.
             NotImplementedError: If a site's prior cannot be sampled, such as an
-                improper prior, even when the site is intervened on. Also if, with a
-                data loader or an array input the kernel cannot run on whole, a return
-                site's axis-1 size differs from a device's batch, or a return site not
-                intervened on has no observation axis and the kernel also runs on one
-                observation fewer than a device's batch (two for a batch of one).
+                improper prior, even when intervened on. Also if the input cannot rerun
+                under ``shard_axis="draw"`` (a data loader, or an array larger than a
+                subsampling plate) and a return site lacks a matching observation axis
+                (unless a non-intervened global site's length matches the per-device
+                batch on a fixed-size kernel).
 
         Warns:
             OutputWarning: If the draws may not be what the call asked for: a return
                 site that is intervened on, a requested one that is missing, an output
-                without one value per observation of an array input (under
-                ``shard_axis="obs"`` the call then reruns under ``shard_axis="draw"``),
-                or data loader batches that split a kernel computing across
-                observations.
-            PerformanceWarning: If ``shard_axis="obs"`` cannot split an array input,
-                as for a kernel computing across observations or a return site without
-                an observation axis; the call then reruns under ``shard_axis="draw"``.
+                without one value per observation of an array input (rerunning under
+                ``shard_axis="draw"``), dimension names falling back to defaults, a
+                shuffling multi-batch :class:`~aimz.utils.data.ArrayLoader`, or data
+                loader batches that split a kernel computing across observations.
+            PerformanceWarning: If ``shard_axis="obs"`` cannot split an array input
+                (rerunning under ``shard_axis="draw"``), ``batch_size`` (or a
+                multi-batch :class:`~aimz.utils.data.ArrayLoader`) is not divisible by
+                the device count under ``shard_axis="obs"``, or ``store="memory"``
+                exceeds available host memory.
 
         See Also:
             :meth:`~aimz.ImpactModel.sample_prior_predictive_on_batch` for a
@@ -1003,8 +1017,8 @@ class ImpactModel(BaseModel):
             return_sites: Names of the sites to return; by default the kernel's latent
                 sites, or every site the guide draws if no trace of the kernel has
                 observed the output yet. Ignored for MCMC.
-            return_datatree: Return an :external:class:`~xarray.DataTree`, or a
-                :class:`dict` if ``False``.
+            return_datatree: Whether to return an :external:class:`~xarray.DataTree`
+                instead of a :class:`dict`.
             **kwargs: Arguments passed to the model under MCMC, and to the guide under
                 SVI.
 
@@ -1019,7 +1033,8 @@ class ImpactModel(BaseModel):
                 ``vi_result`` from another SVI object.
 
         Warns:
-            OutputWarning: If a requested return site is missing from the output.
+            OutputWarning: If a requested return site is missing from the output, or
+                dimension names fall back to defaults.
 
         Examples:
             >>> from aimz.testing import make_data, make_model
@@ -1199,8 +1214,19 @@ class ImpactModel(BaseModel):
             The updated SVI state and the loss.
 
         Raises:
+            KernelValidationError: If a traced site name contains ``/``, a sample or
+                deterministic site is named ``chain`` or ``draw``, or the output site
+                is missing or not an observed sample site.
             TypeError: If :attr:`~aimz.ImpactModel.param_input` or
                 :attr:`~aimz.ImpactModel.param_output` is passed as an argument.
+
+        Warns:
+            OutputWarning: If a traced plate or ``event_dims`` name cannot apply and
+                falls back to default dimension names.
+
+        See Also:
+            :meth:`~aimz.ImpactModel.fit` and :meth:`~aimz.ImpactModel.fit_on_batch`
+            for full training loops that also draw posterior samples.
 
         Examples:
             >>> import numpy as np
@@ -1292,6 +1318,9 @@ class ImpactModel(BaseModel):
             The fitted model instance.
 
         Raises:
+            KernelValidationError: If a traced site name contains ``/``, a sample or
+                deterministic site is named ``chain`` or ``draw``, or the output site
+                is missing or not an observed sample site.
             TypeError: If :attr:`~aimz.ImpactModel.param_input` or
                 :attr:`~aimz.ImpactModel.param_output` is passed as an argument.
             ValueError: If ``X`` or ``y`` is 0-D, ``y`` does not share ``X``'s
@@ -1299,6 +1328,12 @@ class ImpactModel(BaseModel):
 
         Warns:
             FitWarning: If the losses contain NaN or Inf.
+            OutputWarning: If a traced plate or ``event_dims`` name cannot apply and
+                falls back to default dimension names.
+
+        See Also:
+            :meth:`~aimz.ImpactModel.fit` for minibatch SVI training, and
+            :meth:`~aimz.ImpactModel.train_on_batch` for a single SVI step.
 
         Examples:
             >>> from aimz.testing import make_data, make_model
@@ -1466,6 +1501,9 @@ class ImpactModel(BaseModel):
             The fitted model instance.
 
         Raises:
+            KernelValidationError: If a traced site name contains ``/``, a sample or
+                deterministic site is named ``chain`` or ``draw``, or the output site
+                is missing or not an observed sample site.
             TypeError: If :attr:`~aimz.ImpactModel.param_input` or
                 :attr:`~aimz.ImpactModel.param_output` is passed as an argument, the
                 inference method is MCMC, or ``y`` is passed with a data loader ``X``.
@@ -1486,6 +1524,13 @@ class ImpactModel(BaseModel):
                 first ``batch_size`` observations. A per-observation scale other than
                 one skips the scale check, and a site drawn as one event over the
                 observations is caught only when the event is as long as the batch.
+            OutputWarning: If a traced plate or ``event_dims`` name cannot apply and
+                falls back to default dimension names.
+
+        See Also:
+            :meth:`~aimz.ImpactModel.fit_on_batch` for single-batch SVI or MCMC
+            fitting, and :meth:`~aimz.ImpactModel.train_on_batch` for a single SVI
+            step.
 
         Examples:
             ``n_obs`` lets :func:`~aimz.testing.kernel` scale each minibatch to
@@ -1842,9 +1887,9 @@ class ImpactModel(BaseModel):
             A dict of plain Python values with the keys ``kernel`` (the kernel's name),
             ``arguments`` (its parameter names), ``param_input``, ``param_output``,
             ``inference`` (the class name), ``fitted``, ``num_chains``,
-            ``num_samples``, ``card`` (the :class:`~aimz.model.CausalCard` as plain
-            values, or ``None``), and ``sites``, which maps each site known from a
-            trace or the posterior to:
+            ``num_samples``, ``card`` (the :class:`~aimz.CausalCard` as plain values,
+            or ``None``), and ``sites``, which maps each site known from a trace or the
+            posterior to:
 
             - ``kind``: ``"latent"``, ``"observed"`` (``factor`` terms included), or
               ``"deterministic"``.
@@ -1923,6 +1968,12 @@ class ImpactModel(BaseModel):
     ) -> Self:
         """Set posterior samples drawn elsewhere, in place of a fit.
 
+        The kernel is not traced here: until prior predictive sampling or a call with an
+        array input traces it, a call with a data loader returns deterministic sites
+        only if ``return_sites`` names them. If the kernel has ``param`` sites, also set
+        :attr:`~aimz.ImpactModel.vi_result`, or the predictive methods use their initial
+        values.
+
         Args:
             posterior_sample: Posterior samples by site name, with the draws along the
                 leading axis of each array. A deterministic site is kept, but the
@@ -1945,13 +1996,6 @@ class ImpactModel(BaseModel):
                 holds a site no trace records, such as a guide's ``_auto_latent``.
             OutputWarning: If the kernel has been traced and one of its latent sites
                 has no draws; the predictive methods draw it from its prior.
-
-        Note:
-            The kernel is not traced here. Until prior predictive sampling or a call
-            with an array input traces it, a call with a data loader returns
-            deterministic sites only if ``return_sites`` names them. If the kernel has
-            ``param`` sites, also set :attr:`~aimz.ImpactModel.vi_result`, or the
-            predictive methods use their initial values.
 
         Examples:
             >>> import numpy as np
@@ -2068,13 +2112,14 @@ class ImpactModel(BaseModel):
                 reads. A site the posterior holds keeps its posterior draws.
             rng_key: A pseudo-random number generator key, split from an internal key by
                 default.
-            in_sample: Put the samples in the ``posterior_predictive`` group, or in
-                ``predictions`` if ``False``.
+            in_sample: Whether to store the samples in the ``posterior_predictive``
+                group instead of ``predictions``.
             return_sites: Names of the sites to return; by default the output and the
                 deterministic sites.
-            return_datatree: Return an :external:class:`~xarray.DataTree`, or a
-                :class:`dict` if ``False``.
-            **kwargs: Additional arguments passed to the model.
+            return_datatree: Whether to return an :external:class:`~xarray.DataTree`
+                instead of a :class:`dict`.
+            **kwargs: Additional arguments passed to the model; arrays are traced and
+                the rest static.
 
         Returns:
             Posterior predictive samples. A tree also holds the posterior samples, if
@@ -2082,6 +2127,9 @@ class ImpactModel(BaseModel):
 
         Raises:
             NotFittedError: If the model is not fitted.
+            KernelValidationError: If a traced site name contains ``/``, a sample or
+                deterministic site is named ``chain`` or ``draw``, or the output site
+                is missing or neither a sample nor a deterministic site.
             TypeError: If :attr:`~aimz.ImpactModel.param_input` or
                 :attr:`~aimz.ImpactModel.param_output` is passed as an argument, or
                 ``condition`` is not a mapping.
@@ -2093,8 +2141,11 @@ class ImpactModel(BaseModel):
             OutputWarning: If the draws may not be what the call asked for: an
                 intervention that cannot reach the output, a return site that is
                 intervened on, a requested one that is missing, a conditioned site
-                the posterior already holds, or an output without one value per
-                observation.
+                the posterior already holds, an output without one value per
+                observation, or dimension names falling back to defaults.
+
+        See Also:
+            :meth:`~aimz.ImpactModel.predict` for the streaming, sharded counterpart.
 
         Examples:
             >>> from aimz.testing import make_data, make_model
@@ -2207,8 +2258,8 @@ class ImpactModel(BaseModel):
                 passed whole to every batch, not split with the observations.
             rng_key: A pseudo-random number generator key, split from an internal key by
                 default.
-            in_sample: Put the samples in the ``posterior_predictive`` group, or in
-                ``predictions`` if ``False``.
+            in_sample: Whether to store the samples in the ``posterior_predictive``
+                group instead of ``predictions``.
             return_sites: Names of the sites to return; by default the output and the
                 deterministic sites.
             shard_axis: ``"obs"`` shards the input across devices and replicates the
@@ -2234,6 +2285,9 @@ class ImpactModel(BaseModel):
 
         Raises:
             NotFittedError: If the model is not fitted.
+            KernelValidationError: If a traced site name contains ``/``, a sample or
+                deterministic site is named ``chain`` or ``draw``, or the output site
+                is missing or neither a sample nor a deterministic site.
             TypeError: If :attr:`~aimz.ImpactModel.param_input` or
                 :attr:`~aimz.ImpactModel.param_output` is passed as an argument,
                 ``shard_axis="draw"`` is used with a data loader ``X``, or
@@ -2243,26 +2297,32 @@ class ImpactModel(BaseModel):
                 ``condition`` names a site that is not a sample site of the kernel, or
                 a posterior site not intervened on does not fit the observations
                 evaluated.
-            NotImplementedError: If, with a data loader or an array input the kernel
-                cannot run on whole, a return site's axis-1 size differs from a
-                device's batch, or a return site not intervened on has no observation
-                axis and the kernel also runs on one observation fewer than a device's
-                batch (two for a batch of one).
+            NotImplementedError: If the input cannot rerun under ``shard_axis="draw"``
+                (a data loader, or an array larger than a subsampling plate) and a
+                return site lacks a matching observation axis (unless an intervened or
+                fixed-size-kernel global site happens to match the per-device batch).
 
         Warns:
             OutputWarning: If the draws may not be what the call asked for: an
                 intervention that cannot reach the output, a return site that is
                 intervened on, a requested one that is missing, a conditioned site
                 the posterior already holds, an output without one value per
-                observation of an array input (under ``shard_axis="obs"`` the call
-                then reruns under ``shard_axis="draw"``), or, once a call has traced
-                the kernel, data loader batches that split a kernel computing across
-                observations.
-            PerformanceWarning: If ``shard_axis="obs"`` cannot split an array input,
-                as for a kernel computing across observations, a return site without
-                an observation axis, a posterior site whose size follows the
-                observations, or a ``condition`` value with one entry per observation;
-                the call then reruns under ``shard_axis="draw"``.
+                observation of an array input (rerunning under ``shard_axis="draw"``),
+                dimension names falling back to defaults, a shuffling multi-batch
+                :class:`~aimz.utils.data.ArrayLoader`, or, once traced, data loader
+                batches that split a kernel computing across observations.
+            PerformanceWarning: If ``shard_axis="obs"`` cannot split an array input
+                (as for cross-observation sites, return sites without an observation
+                axis, observation-sized posterior sites, or per-observation
+                ``condition`` values; rerunning under ``shard_axis="draw"``),
+                ``batch_size`` (or a multi-batch
+                :class:`~aimz.utils.data.ArrayLoader`) is not divisible by the device
+                count under ``shard_axis="obs"``, or ``store="memory"`` exceeds
+                available host memory.
+
+        See Also:
+            :meth:`~aimz.ImpactModel.predict_on_batch` for a single-batch, in-memory
+            alternative.
 
         Examples:
             >>> from aimz.testing import make_data, make_model
@@ -2396,7 +2456,7 @@ class ImpactModel(BaseModel):
             args_intervention: Arguments of the prediction method for the
                 intervention, as for the baseline, used when ``output_intervention``
                 is not given.
-            on_batch: Compute the scenarios with
+            on_batch: Whether to compute the scenarios with
                 :meth:`~aimz.ImpactModel.predict_on_batch` instead of
                 :meth:`~aimz.ImpactModel.predict`.
 
@@ -2407,6 +2467,9 @@ class ImpactModel(BaseModel):
 
         Raises:
             NotFittedError: If the model is not fitted and an output is not given.
+            KernelValidationError: If a traced scenario site name contains ``/``, a
+                sample or deterministic site is named ``chain`` or ``draw``, or the
+                output site is missing or neither a sample nor a deterministic site.
             TypeError: If a ``condition`` in ``args_baseline`` or
                 ``args_intervention`` is not a mapping.
             ValueError: If a scenario has neither an output nor arguments, an
@@ -2608,7 +2671,7 @@ class ImpactModel(BaseModel):
                 )
             )
             msg = (
-                f"The site(s) {', '.join(map(repr, renamed))} have other dimension "
+                f"The site(s) {', '.join(map(repr, renamed))} have different dimension "
                 "names in the two scenarios, so their effects take the names of the "
                 "intervention, or new default names where the baseline uses those."
             )
@@ -2757,12 +2820,13 @@ class ImpactModel(BaseModel):
             by: Label arrays an effect will be grouped by, keyed by name. Only the
                 names are read.
             pattern: The inputs whose presence pattern ``support`` is computed over:
-                names, each a group of its own, or a mapping of group names to the
-                names a group combines. By default the card's treatments, each over
-                the names it spans with one value per observation (``X`` standing for
-                its features), else each changed input with one. A wide pattern makes
-                support small, so group inputs that belong together, such as the
-                features of one treatment.
+                names (each forming its own group) or a mapping from group names to
+                the input names each combines. Defaults to one group per card
+                treatment over the per-observation scalar inputs it spans (``X``
+                standing for its features), or, if no card treatments apply, one group
+                per changed per-observation scalar input. Combine related inputs (such
+                as multi-column treatment features) into one group, since a wide
+                pattern makes ``support`` small.
             absent: The value that counts as absent, by input name, for inputs whose
                 zero moved in preprocessing; zero for the others. Values compare
                 exactly (a Python float or a float64 in the input's precision), so
@@ -2792,14 +2856,17 @@ class ImpactModel(BaseModel):
             - ``post_treatment``: the names in ``by`` the card declares
               post-treatment.
 
-            A name several entries share, such as a site and a keyword argument of
-            that name, has changed where any has. In ``extrapolation``, ``pattern``,
-            and ``support``, one per-observation entry stands for the name: the last
-            that differs, or the last if none differs, in the order feature, keyword
-            argument, ``condition``, ``intervention``; ``extrapolation`` covers the
-            observations where that entry differs. An entry that changes as a whole
-            drops the entries before it, except a feature; a name left with none has
-            no value per observation.
+            When multiple scenario entries share a name (for example, a keyword
+            argument and a sample site), the name counts as changed wherever any of
+            them differs. For ``extrapolation``, ``pattern``, and ``support``, a
+            single per-observation entry represents that name, chosen by highest
+            precedence in the order ``feature < keyword argument < condition <
+            intervention`` (preferring entries that differ over unchanged ones, with
+            ``extrapolation`` evaluated on the observations where that representative
+            differs). A higher-precedence entry that changes as a whole (such as a
+            scalar ``intervention``) supersedes lower-precedence keyword or site
+            entries (though not a feature), leaving the name without per-observation
+            values if none remain.
 
         Raises:
             TypeError: If a scenario holds no array under ``X``, as with a data loader.
@@ -2892,6 +2959,10 @@ class ImpactModel(BaseModel):
 
         Raises:
             NotFittedError: If the model is not fitted.
+            KernelValidationError: If, on an untraced model with an array ``X``, a
+                traced site name contains ``/``, a sample or deterministic site is
+                named ``chain`` or ``draw``, or the output site is missing or not an
+                observed sample site.
             TypeError: If :attr:`~aimz.ImpactModel.param_input` or
                 :attr:`~aimz.ImpactModel.param_output` is passed as an argument, or
                 ``shard_axis="draw"`` or ``y`` is passed with a data loader ``X``.
@@ -2904,12 +2975,16 @@ class ImpactModel(BaseModel):
                 output's log-likelihood differs from a device's batch.
 
         Warns:
-            OutputWarning: If, once a call has traced the kernel, data loader batches
-                split a kernel computing across observations.
-            PerformanceWarning: If ``shard_axis="obs"`` cannot split an array input,
-                as for a kernel computing across observations or a posterior site whose
-                size follows the observations; the call then reruns under
-                ``shard_axis="draw"``.
+            OutputWarning: If a shuffling multi-batch
+                :class:`~aimz.utils.data.ArrayLoader` is passed, dimension names fall
+                back to defaults, or, once traced, data loader batches split a kernel
+                computing across observations.
+            PerformanceWarning: If ``shard_axis="obs"`` cannot split an array input
+                (as for cross-observation sites or observation-sized posterior sites;
+                rerunning under ``shard_axis="draw"``), ``batch_size`` (or a
+                multi-batch :class:`~aimz.utils.data.ArrayLoader`) is not divisible by
+                the device count under ``shard_axis="obs"``, or ``store="memory"``
+                exceeds available host memory.
 
         Examples:
             >>> from aimz.testing import make_data, make_model
@@ -3088,7 +3163,8 @@ class ImpactModel(BaseModel):
         removes the directory, at no guaranteed time.
 
         See Also:
-            :meth:`~aimz.ImpactModel.cleanup_models`
+            :meth:`~aimz.ImpactModel.cleanup_models` to clean up all live model
+            instances.
 
         Examples:
             >>> from aimz.testing import make_data, make_model
@@ -3116,7 +3192,7 @@ class ImpactModel(BaseModel):
         An ``OSError`` while removing one is logged as a warning, not raised.
 
         See Also:
-            :meth:`~aimz.ImpactModel.cleanup`
+            :meth:`~aimz.ImpactModel.cleanup` to clean up a single model instance.
         """
         for model in cls._models:
             try:

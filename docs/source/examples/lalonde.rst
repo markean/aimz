@@ -289,7 +289,7 @@ The two CATEs overlap substantially, meaning the data do not support a confident
 
 The subgroup CATEs are determined by the interaction structure in the model, not discovered from the data nonparametrically.
 A richer model with additional interactions or flexible components could reveal different patterns of heterogeneity.
-The raw earnings distributions below hint at the heterogeneity the interaction term is meant to capture: they differ more across treatment status for those without a degree than for those with one.
+The raw earnings distributions below show why covariate adjustment matters: in the unadjusted data, differences across treatment status within each subgroup mix baseline confounding (such as lower prior earnings among program participants) with any treatment effect, so the apparent raw contrast need not match the adjusted CATE ranking above.
 
 .. jupyter-execute::
 
