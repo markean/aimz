@@ -49,7 +49,8 @@ Built-in Dataset & Loader
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 It wraps one or more named arrays passed as keyword-only arguments.
 All arrays must share the same leading-axis size (the observation axis).
-By default arrays are stored as supplied; pass ``to_jax=True`` to convert to JAX arrays at construction.
+NumPy and JAX arrays are stored as supplied, and any other array-like is converted to a NumPy array at construction, which reads a lazily loaded array whole.
+Pass ``to_jax=True`` to convert every array to a JAX array at construction.
 
 .. code-block:: python
 
@@ -57,14 +58,17 @@ By default arrays are stored as supplied; pass ``to_jax=True`` to convert to JAX
 
    X, y = ...   # X and y are array-like
    dataset = ArrayDataset(X=X, y=y)
-   len(dataset)         # total number of samples
+   len(dataset)         # number of observations
    sample = dataset[0]  # {'X': X[0], 'y': y[0]} (dict of field -> element)
 
 
 :class:`~aimz.utils.data.ArrayLoader`
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 It consumes an :class:`~aimz.utils.data.ArrayDataset` and yields one batch mapping (field name to array) at a time, satisfying the contract above.
-Batches follow the dataset order, or a fresh permutation per epoch with ``shuffle=True`` and more than one batch, seeded from ``rng_key``.
+Batches follow the dataset order, or with ``shuffle=True`` and more than one batch a new permutation in each pass.
+A pass that shuffles draws its permutation from ``loader.rng_key`` and advances the key, so loaders created with the same key yield the same permutations in turn.
+This holds for every such pass that yields a batch: each epoch of :meth:`~aimz.ImpactModel.fit`, each streaming call, and each pass of your own, even one stopped after ``next(iter(loader))``.
+The ``rng_key`` argument of a method does not reseed the loader, so to continue training later as one uninterrupted run would, save ``loader.rng_key`` with the model and pass it as the ``rng_key`` of the new loader.
 Without shuffling, a NumPy batch is a view of the data, so writing into it changes the dataset.
 ``batch_size`` must be a positive integer; the last batch is smaller when the dataset size is not a multiple of it.
 
@@ -86,10 +90,10 @@ Without shuffling, a NumPy batch is a view of the data, so writing into it chang
 
 
 .. note::
-    :class:`~aimz.utils.data.ArrayDataset` and :class:`~aimz.utils.data.ArrayLoader` are lightweight utilities for working with in-memory arrays.
+    :class:`~aimz.utils.data.ArrayDataset` and :class:`~aimz.utils.data.ArrayLoader` are lightweight utilities for working with NumPy and JAX arrays.
     They are intentionally minimal and primarily used internally to enable batching and optional shuffling.
     The user can use them directly, but they are not meant to be a comprehensive data pipeline abstraction.
-    For out-of-core datasets, write a generator that streams batches from disk or cloud storage and pass it directly (see :ref:`external-loaders`).
+    For data larger than memory, pass a memory-mapped array (see :ref:`memory-mapped-inputs`), or write a generator that streams batches from disk or cloud storage and pass it directly (see :ref:`external-loaders`).
 
 
 Storage and Device Transfer
@@ -100,7 +104,7 @@ When JAX computes on a single accelerator, the default device or the one device 
 Any other JAX ``X`` or ``y``, such as one on the CPU, on another device, or committed by :external:func:`jax.device_put` with a device or a sharding, is converted to NumPy at this stage, and its original placement is not preserved.
 Per-observation keyword arrays keep the backend they were given, so a JAX array stays on its device, and lists become NumPy arrays.
 The batches a data loader yields are treated the same way: NumPy batches stay on the host until their turn, and each batch is padded for sharding if needed and placed on the model's device or sharding.
-When one batch covers raw arrays, as with ``batch_size=None``, :meth:`~aimz.ImpactModel.fit` moves it to the device once per call and reuses it in every epoch.
+When one batch covers raw arrays, as with ``batch_size=None``, or the dataset of an :class:`~aimz.utils.data.ArrayLoader`, :meth:`~aimz.ImpactModel.fit` moves it to the device once per call and reuses it in every epoch.
 You can keep arrays on device by constructing a loader explicitly with ``to_jax=True``:
 
 .. code-block:: python
@@ -111,6 +115,18 @@ You can keep arrays on device by constructing a loader explicitly with ``to_jax=
        batch_size=batch_size,
    )
    im.predict(loader)
+
+
+.. _memory-mapped-inputs:
+
+Inputs Larger Than Memory
+~~~~~~~~~~~~~~~~~~~~~~~~~
+A NumPy memory map, such as one from ``np.load(path, mmap_mode="r")``, can hold an input larger than host memory, since its data stay on disk until read.
+It is a NumPy array, so it can be passed directly, with every capability of an array input, or in an :class:`~aimz.utils.data.ArrayDataset`, which keeps it as is.
+aimz cuts such an input into batches as it goes, so it keeps in memory only the batches in flight and, when it shuffles, one index per observation.
+Steps that take the whole input at once can read all of it, such as a call under ``shard_axis="draw"``, including a rerun under it, :meth:`~aimz.ImpactModel.fit` with ``batch_size=None``, and the guide call that draws the posterior at the end of :meth:`~aimz.ImpactModel.fit`.
+MLflow autologging also copies the whole training data when it logs it as a dataset; call :func:`~aimz.mlflow.autolog` with ``log_datasets=False`` to skip that.
+A pass that shuffles, as :meth:`~aimz.ImpactModel.fit` does by default when ``batch_size`` splits the input, reads each batch's observations from across the file, so a file larger than memory is read from disk many times over in each pass.
 
 
 Integration with High-Level Methods

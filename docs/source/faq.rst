@@ -221,6 +221,7 @@ Using the same initial key ensures that all subsequent stochastic operations are
 Stochastic methods accept an optional ``rng_key`` for per-call determinism.
 If provided, it affects only that call and does not modify the model's internal key.
 If omitted, a new subkey is derived internally, so repeated calls may produce different results.
+A shuffling :class:`~aimz.utils.data.ArrayLoader` that you create keeps its own key, which each pass advances and which a method's ``rng_key`` does not reset (see :doc:`user_guide/dataloader`).
 Under the default ``shard_axis="obs"``, the streaming methods draw each batch with its own key, so their results also depend on ``batch_size`` and the number of devices; under ``shard_axis="draw"`` they depend on neither.
 When ``batch_size`` is not given, the automatic choice can also depend on the machine's CPU count, so pass ``batch_size`` explicitly to reproduce results across machines.
 A predictive output records the key and the batching that its draws depend on in the attributes of its group (see :ref:`output-attributes`).
