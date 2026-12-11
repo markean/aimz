@@ -1744,12 +1744,7 @@ class ImpactModel(BaseModel):
                 )
                 warn(msg, category=FitWarning, skip_file_prefixes=_SKIP_FILE_PREFIXES)
         # One batch covers the data, so it moves to the device once for every epoch
-        if (
-            isinstance(X, ArrayLike)
-            and isinstance(dataloader, ArrayLoader)
-            and len(dataloader) == 1
-            and epochs > 0
-        ):
+        if type(dataloader) is ArrayLoader and len(dataloader) == 1 and epochs > 0:
             dataloader = [_to_jax(dataloader.dataset.arrays)]
 
         logger.info("Performing variational inference optimization")
@@ -2944,11 +2939,9 @@ class ImpactModel(BaseModel):
         ):
             try:
                 self._build_kernel_spec(
-                    _to_jax(
-                        signature(self.kernel)
-                        .bind(**{self.param_input: X, self.param_output: y, **kwargs})
-                        .arguments,
-                    ),
+                    signature(self.kernel)
+                    .bind(**{self.param_input: X, self.param_output: y, **kwargs})
+                    .arguments,
                     with_output=True,
                 )
             except Exception as e:
