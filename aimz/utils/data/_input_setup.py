@@ -146,7 +146,7 @@ def _setup_inputs(
     y: ArrayLike | None,
     param_input: str,
     param_output: str,
-    rng_key: Array,
+    rng_key: Array | None,
     batch_size: int | None,
     shuffle: bool = False,
     **kwargs: object,
