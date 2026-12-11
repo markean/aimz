@@ -143,6 +143,21 @@ def _plan_execution(
                 category=OutputWarning,
                 skip_file_prefixes=_SKIP_FILE_PREFIXES,
             )
+        if (
+            isinstance(X, ArrayLoader)
+            and X.batch_size < len(X.dataset)
+            and X.batch_size % num_devices
+        ):
+            msg = (
+                f"The data loader's `batch_size` ({X.batch_size}) is not divisible by "
+                f"the number of devices ({num_devices}). Use a multiple of "
+                f"{num_devices} for optimal performance."
+            )
+            warn(
+                msg,
+                category=PerformanceWarning,
+                skip_file_prefixes=_SKIP_FILE_PREFIXES,
+            )
         return shard_axis, None
 
     n_obs = len(cast("Sized", X))

@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - {class}`~aimz.utils.data.ArrayLoader` now requires `rng_key` only with `shuffle=True`, instead of requiring a key that a loader without shuffling never uses. A shuffling loader without a key now raises a `ValueError` when it is built, instead of a `TypeError`, which for a key of `None` came from JAX at the first pass ([#612](https://github.com/markean/aimz/issues/612)).
+- The streaming methods ({meth}`~aimz.ImpactModel.predict`, {meth}`~aimz.ImpactModel.sample_posterior_predictive`, {meth}`~aimz.ImpactModel.sample_prior_predictive`, and {meth}`~aimz.ImpactModel.log_likelihood`) now warn with a {class}`~aimz.PerformanceWarning` for an {class}`~aimz.utils.data.ArrayLoader` of several batches whose `batch_size` is not divisible by the number of devices, as for an array input's `batch_size`, instead of padding every batch without notice ([#614](https://github.com/markean/aimz/issues/614)).
 
 ### Fixed
 
