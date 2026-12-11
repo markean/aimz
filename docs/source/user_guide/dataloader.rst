@@ -66,7 +66,7 @@ Pass ``to_jax=True`` to convert every array to a JAX array at construction.
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 It consumes an :class:`~aimz.utils.data.ArrayDataset` and yields one batch mapping (field name to array) at a time, satisfying the contract above.
 Batches follow the dataset order, or with ``shuffle=True`` and more than one batch a new permutation in each pass.
-A pass that shuffles draws its permutation from ``loader.rng_key`` and advances the key, so loaders created with the same key yield the same permutations in turn.
+A pass that shuffles draws its permutation from ``loader.rng_key``, which only shuffling needs, and advances the key, so loaders created with the same key yield the same permutations in turn.
 This holds for every such pass that yields a batch: each epoch of :meth:`~aimz.ImpactModel.fit`, each streaming call, and each pass of your own, even one stopped after ``next(iter(loader))``.
 The ``rng_key`` argument of a method does not reseed the loader, so to continue training later as one uninterrupted run would, save ``loader.rng_key`` with the model and pass it as the ``rng_key`` of the new loader.
 Without shuffling, a NumPy batch is a view of the data, so writing into it changes the dataset.
@@ -109,11 +109,7 @@ You can keep arrays on device by constructing a loader explicitly with ``to_jax=
 
 .. code-block:: python
 
-   loader = ArrayLoader(
-       ArrayDataset(X=X, y=y, to_jax=True),
-       rng_key=random.key(0),
-       batch_size=batch_size,
-   )
+   loader = ArrayLoader(ArrayDataset(X=X, y=y, to_jax=True), batch_size=batch_size)
    im.predict(loader)
 
 
@@ -150,11 +146,7 @@ With ``batch_size=None``, :meth:`~aimz.ImpactModel.fit` uses the whole dataset a
 
     # Build one loader for both fit and predict. Loaders do not shuffle by default,
     # so prediction output stays aligned with the input order.
-    loader = ArrayLoader(
-        ArrayDataset(X=X, y=y),
-        rng_key=random.key(0),
-        batch_size=10,
-    )
+    loader = ArrayLoader(ArrayDataset(X=X, y=y), batch_size=10)
 
     # Explicit batching for fit
     im.fit(loader, epochs=10)

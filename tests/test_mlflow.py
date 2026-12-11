@@ -305,11 +305,7 @@ def test_autolog_logs_model_with_loader_input(
         im = ImpactModel(
             lm_subsample, rng_key=random.key(0), inference=make_svi(lm_subsample)
         )
-        loader = ArrayLoader(
-            ArrayDataset(X=X, y=y),
-            rng_key=random.key(1),
-            batch_size=3,
-        )
+        loader = ArrayLoader(ArrayDataset(X=X, y=y), batch_size=3)
         with mlflow.start_run() as run:
             im.fit(loader, num_samples=10, progress=False)
         logged = mlflow.search_logged_models(

@@ -293,7 +293,7 @@ def test_streaming_argument_validation(
     with pytest.raises(ValueError, match="at least 1 dimension"):
         im.log_likelihood(X, np.float32(0.5), shard_axis="draw", progress=False)
     # Draw-parallel replicates the whole input, so it takes an array, not a loader
-    loader = ArrayLoader(ArrayDataset(X=np.asarray(X)), rng_key=random.key(0))
+    loader = ArrayLoader(ArrayDataset(X=np.asarray(X)))
     with pytest.raises(TypeError, match="not a data loader"):
         im.predict(loader, progress=False, shard_axis="draw")
 

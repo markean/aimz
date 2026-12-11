@@ -371,7 +371,7 @@ def test_predict_loader_binds_fields_by_name(
     im = im_lm_with_kwargs_svi_fitted
     rng_key = random.key(7)
     ref = im.predict(X, c=y, rng_key=rng_key, batch_size=3, progress=False)
-    loader = ArrayLoader(ArrayDataset(X=X, c=y), rng_key=random.key(0), batch_size=3)
+    loader = ArrayLoader(ArrayDataset(X=X, c=y), batch_size=3)
     via = im.predict(loader, rng_key=rng_key, progress=False)
     np.testing.assert_allclose(
         ref.posterior_predictive["y"].values,
@@ -381,7 +381,7 @@ def test_predict_loader_binds_fields_by_name(
 
     with pytest.raises(ValueError, match="also fields of the data loader"):
         im.predict(loader, c=y, progress=False)
-    no_input = ArrayLoader(ArrayDataset(c=y), rng_key=random.key(0))
+    no_input = ArrayLoader(ArrayDataset(c=y))
     with pytest.raises(ValueError, match="no field named 'X'"):
         im.predict(no_input, progress=False)
 
@@ -667,12 +667,7 @@ def test_predict_recomputed_sites() -> None:
     im = ImpactModel(subsampled, rng_key=random.key(0), inference=make_svi(subsampled))
     im.set_posterior_sample({"b": np.ones(4), "mu": np.ones((4, 24))})
     im.predict(X[:12], return_sites="mu", store="memory", progress=False)
-    loader = ArrayLoader(
-        ArrayDataset(X=X),
-        rng_key=random.key(1),
-        batch_size=24,
-        shuffle=False,
-    )
+    loader = ArrayLoader(ArrayDataset(X=X), batch_size=24, shuffle=False)
     # An array past the plate plans untraced, so it keeps its batches as the loader
     for data in (loader, X):
         dt = im.predict(data, return_sites="mu", store="memory", progress=False)
