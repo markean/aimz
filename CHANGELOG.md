@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - {mod}`aimz.testing`, a kernel, data, and model that the examples in the API reference import, so that each example runs as written without defining its own kernel ([#602](https://github.com/markean/aimz/issues/602)).
 
+### Fixed
+
+- {meth}`~aimz.ImpactModel.predict`, {meth}`~aimz.ImpactModel.sample_posterior_predictive`, and {meth}`~aimz.ImpactModel.sample_prior_predictive` now cap the `batch_size` attribute they record for an {class}`~aimz.utils.data.ArrayLoader` at its number of observations, as for an array input, instead of recording a larger `batch_size` of the loader, so that {meth}`~aimz.ImpactModel.estimate_effect` warned that scenarios with identical draws were not paired ([#605](https://github.com/markean/aimz/issues/605)).
+
 ## [v0.18.1](https://github.com/markean/aimz/releases/tag/v0.18.1) - 2026-11-30
 
 ### Added

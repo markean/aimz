@@ -266,7 +266,7 @@ A predictive group of the returned :external:class:`xarray.DataTree` records in 
      - Sharding strategy of a streaming method.
    * - ``num_devices``, ``batch_size``
      - Number of devices and batch size under ``shard_axis="obs"``, where the draws depend on them.
-       For an array, the batch size is the one the call used, given or chosen automatically; for an :class:`~aimz.utils.data.ArrayLoader`, it is the loader's own; any other data loader has none recorded.
+       For an array, the batch size is the one the call used, given or chosen automatically; for an :class:`~aimz.utils.data.ArrayLoader`, it is the loader's own, or its number of observations if smaller; any other data loader has none recorded.
 
 With ``store="persistent"``, the attributes are also written to the Zarr_ store as the group's attributes, together with the number of chains the draws are stacked from, which the tree shows as the ``chain`` dimension instead.
 An effect from :meth:`~aimz.ImpactModel.estimate_effect` keeps the attributes of its two scenarios that do not conflict.

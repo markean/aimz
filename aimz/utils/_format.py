@@ -71,7 +71,7 @@ def _draw_attrs(
         attrs["num_devices"] = num_devices
         # Other data loaders have no fixed batch size to record
         if isinstance(X, ArrayLoader):
-            batch_size = X.batch_size
+            batch_size = min(X.batch_size, len(X.dataset))
         if batch_size is not None:
             attrs["batch_size"] = batch_size
 
