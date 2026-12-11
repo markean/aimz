@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - {mod}`aimz.testing`, a kernel, data, and model that the examples in the API reference import, so that each example runs as written without defining its own kernel ([#602](https://github.com/markean/aimz/issues/602)).
 
+### Changed
+
+- {class}`~aimz.utils.data.ArrayLoader` now requires `rng_key` only with `shuffle=True`, instead of requiring a key that a loader without shuffling never uses. A shuffling loader without a key now raises a `ValueError` when it is built, instead of a `TypeError`, which for a key of `None` came from JAX at the first pass ([#612](https://github.com/markean/aimz/issues/612)).
+
 ### Fixed
 
 - {meth}`~aimz.ImpactModel.predict`, {meth}`~aimz.ImpactModel.sample_posterior_predictive`, and {meth}`~aimz.ImpactModel.sample_prior_predictive` now cap the `batch_size` attribute they record for an {class}`~aimz.utils.data.ArrayLoader` at its number of observations, as for an array input, instead of recording a larger `batch_size` of the loader, so that {meth}`~aimz.ImpactModel.estimate_effect` warned that scenarios with identical draws were not paired ([#605](https://github.com/markean/aimz/issues/605)).

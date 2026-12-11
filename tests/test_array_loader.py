@@ -46,10 +46,12 @@ def test_array_dataset() -> None:
 
 
 def test_array_loader() -> None:
-    """A loader checks its batch size, converts a legacy key, and shuffles by key."""
+    """A loader checks its arguments, converts a legacy key, and shuffles by key."""
     y = np.arange(100)
     with pytest.raises(ValueError, match="`batch_size` should be a positive integer"):
-        ArrayLoader(ArrayDataset(y=y), rng_key=random.key(42), batch_size=0.5)
+        ArrayLoader(ArrayDataset(y=y), batch_size=0.5)
+    with pytest.raises(ValueError, match="`rng_key` is required to shuffle"):
+        ArrayLoader(ArrayDataset(y=y), shuffle=True)
     with pytest.warns(AimzWarning, match="Legacy `uint32` PRNGKey detected"):
         ArrayLoader(ArrayDataset(y=y), rng_key=random.PRNGKey(42))
 

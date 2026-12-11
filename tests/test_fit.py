@@ -61,7 +61,7 @@ def test_fit_argument_errors(synthetic_data: tuple[Array, Array]) -> None:
     im = ImpactModel(lm, rng_key=random.key(42), inference=make_svi(lm))
     im.fit(X=X, y=y, num_samples=num_samples, batch_size=len(X), progress=False)
     key_before = random.key_data(im.rng_key)
-    loader = ArrayLoader(ArrayDataset(X=X, y=y), rng_key=random.key(0))
+    loader = ArrayLoader(ArrayDataset(X=X, y=y))
 
     with pytest.raises(TypeError, match="must be `None` when `X` is already"):
         im.fit(X=loader, y=y, progress=False)
@@ -104,7 +104,7 @@ def test_fit_minibatch_warnings(synthetic_data: tuple[Array, Array]) -> None:
     # An array input and an `ArrayLoader` are checked on their first batch.
     with pytest.warns(FitWarning, match=msg):
         im.fit(X, y, batch_size=20, epochs=1, progress=False)
-    loader = ArrayLoader(ArrayDataset(X=X, y=y), rng_key=random.key(0), batch_size=20)
+    loader = ArrayLoader(ArrayDataset(X=X, y=y), batch_size=20)
     with pytest.warns(FitWarning, match=msg):
         im.fit(loader, epochs=1, progress=False)
 
@@ -192,9 +192,7 @@ def test_fit_loader_with_custom_param_names(
         param_input="x",
         param_output="obs",
     )
-    loader = ArrayLoader(
-        ArrayDataset(x=X, obs=y), rng_key=random.key(0), batch_size=len(X)
-    )
+    loader = ArrayLoader(ArrayDataset(x=X, obs=y), batch_size=len(X))
     im.fit(loader, num_samples=10, progress=False)
     dt_pred = im.predict(loader, store="memory", progress=False)
     dt_ll = im.log_likelihood(loader, store="memory", progress=False)
@@ -202,7 +200,7 @@ def test_fit_loader_with_custom_param_names(
     assert dt_pred.posterior_predictive["obs"].shape == (1, 10, len(X))
     assert dt_ll.log_likelihood["obs"].shape == (1, 10, len(X))
     with pytest.raises(ValueError, match="no field named 'obs'"):
-        im.fit(ArrayLoader(ArrayDataset(x=X), rng_key=random.key(0)), progress=False)
+        im.fit(ArrayLoader(ArrayDataset(x=X)), progress=False)
     with pytest.raises(ValueError, match="no field named 'obs'"):
         im.fit([{"x": X}], progress=False)
 
@@ -217,9 +215,7 @@ def test_fit_array_matches_loader(synthetic_data: tuple[Array, Array]) -> None:
         inference=make_svi(lm_subsample),
     )
     im_array.fit(X, y, rng_key=rng_key, batch_size=20, shuffle=False, progress=False)
-    loader = ArrayLoader(
-        ArrayDataset(X=X, y=y), rng_key=random.key(0), batch_size=20, shuffle=False
-    )
+    loader = ArrayLoader(ArrayDataset(X=X, y=y), batch_size=20, shuffle=False)
     im_loader = ImpactModel(
         lm_subsample,
         rng_key=random.key(0),

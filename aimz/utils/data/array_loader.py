@@ -17,7 +17,7 @@
 from __future__ import annotations
 
 from math import ceil
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 from warnings import warn
 
 import jax.numpy as jnp
@@ -60,7 +60,7 @@ class ArrayLoader:
     def __init__(
         self,
         dataset: ArrayDataset,
-        rng_key: Array,
+        rng_key: Array | None = None,
         *,
         batch_size: int = 32,
         shuffle: bool = False,
@@ -69,14 +69,15 @@ class ArrayLoader:
 
         Args:
             dataset: The dataset to load.
-            rng_key: A typed key array from :external:func:`jax.random.key`, used only
-                when ``shuffle`` is ``True``.
+            rng_key: A typed key array from :external:func:`jax.random.key`, required
+                and used only when ``shuffle`` is ``True``.
             batch_size: The number of samples per batch.
             shuffle: Whether to shuffle the dataset before batching; a dataset that
                 fits in one batch keeps its order.
 
         Raises:
-            ValueError: If ``batch_size`` is not a positive integer.
+            ValueError: If ``batch_size`` is not a positive integer, or ``shuffle`` is
+                ``True`` without ``rng_key``.
 
         Warns:
             AimzWarning: If ``rng_key`` is a legacy ``uint32`` key, which is converted
@@ -89,6 +90,9 @@ class ArrayLoader:
             or batch_size <= 0
         ):
             msg = f"`batch_size` should be a positive integer, but got {batch_size!r}."
+            raise ValueError(msg)
+        if shuffle and rng_key is None:
+            msg = "`rng_key` is required to shuffle; pass one from `jax.random.key`."
             raise ValueError(msg)
         self.batch_size = batch_size
         self.shuffle = shuffle
@@ -103,7 +107,7 @@ class ArrayLoader:
         n = len(self.dataset)
         order = None
         if self.shuffle and self.batch_size < n:
-            self.rng_key, subkey = random.split(self.rng_key)
+            self.rng_key, subkey = random.split(cast("Array", self.rng_key))
             seed = np.asarray(random.key_data(subkey))
             order = np.random.default_rng(seed).permutation(n)
         for start in range(0, n, self.batch_size):
