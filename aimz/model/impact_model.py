@@ -1795,6 +1795,11 @@ class ImpactModel(BaseModel):
                     f"Epoch {epoch + 1}/{epochs} - "
                     f"Average loss: {float(np.mean(losses_epoch)):.4f}",
                 )
+        model_kwargs = (
+            {self.param_input: X, self.param_output: y, **kwargs}
+            if isinstance(X, ArrayLike)
+            else _to_jax({**batch, **kwargs_extra})
+        )
         self.vi_result = SVIRunResult(
             params=self.inference.get_params(self._vi_state),
             state=self._vi_state,
@@ -1806,11 +1811,6 @@ class ImpactModel(BaseModel):
         self._posterior = None
         logger.info("Drawing posterior samples (num_samples=%d)", num_samples)
         rng_key, rng_subkey = random.split(rng_key)
-        model_kwargs = (
-            {self.param_input: X, self.param_output: y, **kwargs}
-            if isinstance(X, ArrayLike)
-            else _to_jax({**batch, **kwargs_extra})
-        )
         # Release the training copy before the draw; assign, not `del`, since
         # `epochs=0` binds none of these
         dataloader = pbar = batch = fields = None
