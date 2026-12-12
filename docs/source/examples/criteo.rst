@@ -238,10 +238,12 @@ Alternatively, precomputed prediction outputs can be passed directly to avoid co
         args_baseline={
             "X": X,
             "treatment": jnp.zeros(n_obs, dtype=jnp.float32),
+            "return_sites": "p",
         },
         args_intervention={
             "X": X,
             "treatment": jnp.ones(n_obs, dtype=jnp.float32),
+            "return_sites": "p",
         },
     )
 

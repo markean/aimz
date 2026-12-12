@@ -722,6 +722,8 @@ class ImpactModel(BaseModel):
                 improper prior, even when the site is intervened on.
 
         Warns:
+            AimzWarning: If the call is the first to trace the kernel and a posterior
+                set before it holds a site the trace does not record.
             OutputWarning: If the draws may not be what the call asked for: a return
                 site that is intervened on, a requested one that is missing, an output
                 without one value per observation, or dimension names falling back to
@@ -856,6 +858,8 @@ class ImpactModel(BaseModel):
                 batch on a fixed-size kernel).
 
         Warns:
+            AimzWarning: If the call is the first to trace the kernel and a posterior
+                set before it holds a site the trace does not record.
             OutputWarning: If the draws may not be what the call asked for: a return
                 site that is intervened on, a requested one that is missing, an output
                 without one value per observation of an array input (rerunning under
@@ -1993,7 +1997,9 @@ class ImpactModel(BaseModel):
         Warns:
             AimzWarning: If ``posterior_sample`` holds the output site, which is
                 removed. Also if the kernel has been traced and ``posterior_sample``
-                holds a site no trace records, such as a guide's ``_auto_latent``.
+                holds a site no trace records, such as a guide's ``_auto_latent``; on
+                an untraced kernel, a predictive call that is the first to trace it
+                warns instead.
             OutputWarning: If the kernel has been traced and one of its latent sites
                 has no draws; the predictive methods draw it from its prior.
 
@@ -2138,6 +2144,8 @@ class ImpactModel(BaseModel):
                 intervened on does not fit the observations evaluated.
 
         Warns:
+            AimzWarning: If the call is the first to trace the kernel and the posterior
+                holds a site the trace does not record.
             OutputWarning: If the draws may not be what the call asked for: an
                 intervention that cannot reach the output, a return site that is
                 intervened on, a requested one that is missing, a conditioned site
@@ -2303,6 +2311,8 @@ class ImpactModel(BaseModel):
                 fixed-size-kernel global site happens to match the per-device batch).
 
         Warns:
+            AimzWarning: If the call is the first to trace the kernel and the posterior
+                holds a site the trace does not record.
             OutputWarning: If the draws may not be what the call asked for: an
                 intervention that cannot reach the output, a return site that is
                 intervened on, a requested one that is missing, a conditioned site
