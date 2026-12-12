@@ -69,6 +69,19 @@ def test_set_posterior_sample(
     # Prediction works after setting the posterior sample
     im.predict_on_batch(X)
     im.predict(X, batch_size=33, output_dir=tmp_path, progress=False)
+    # Without an inference object, a call that runs inference fails and changes nothing,
+    # and the model predicts from samples
+    posterior = im.posterior
+    im = ImpactModel(lm, rng_key=random.key(42))
+    assert im.describe()["inference"] is None
+    assert "Inference method: None\n" in str(im)
+    before = repr(im)
+    assert "inference_method=None;" in before
+    for run in (im.fit, im.fit_on_batch, im.train_on_batch, im.sample):
+        with pytest.raises(TypeError, match="without an inference object"):
+            run(X=X, y=y)
+    assert repr(im) == before
+    im.set_posterior_sample(posterior).predict_on_batch(X)
 
 
 def test_chain_layout(

@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - {class}`~aimz.utils.data.ArrayLoader` now requires `rng_key` only when `shuffle=True`, and raises a `ValueError` at construction when `rng_key` is missing instead of failing later with a `TypeError` ([#612](https://github.com/markean/aimz/issues/612)).
 - The streaming methods now warn with a {class}`~aimz.PerformanceWarning` for a multi-batch {class}`~aimz.utils.data.ArrayLoader` whose `batch_size` is not divisible by the device count, matching array inputs, instead of padding batches silently ([#614](https://github.com/markean/aimz/issues/614)).
+- {class}`~aimz.ImpactModel` now accepts `inference=None`, its new default, for a model whose posterior samples are set with {meth}`~aimz.ImpactModel.set_posterior_sample`, instead of requiring an SVI or MCMC object that is never run. On such a model, {meth}`~aimz.ImpactModel.fit`, {meth}`~aimz.ImpactModel.fit_on_batch`, {meth}`~aimz.ImpactModel.train_on_batch`, and {meth}`~aimz.ImpactModel.sample` raise a `TypeError`, and {meth}`~aimz.ImpactModel.describe` reports `inference` as `None` ([#622](https://github.com/markean/aimz/issues/622)).
 
 ### Fixed
 
