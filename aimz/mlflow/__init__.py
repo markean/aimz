@@ -867,6 +867,9 @@ def autolog(
         **kwargs: object,
     ) -> ImpactModel:
         """Log the call, the losses, the data, and the model around ``original``."""
+        # The call raises, so the run records nothing of it
+        if self.inference is None:
+            return original(self, *args, **kwargs)
         autologging_client = MlflowAutologgingQueueingClient()
         run_id = cast("ActiveRun", mlflow.active_run()).info.run_id
         _log_kernel_source(self)
@@ -923,8 +926,6 @@ def autolog(
                 model_id,
                 {"num_samples": str(self._num_samples)},
             )
-
-        if log_models:
             _log_model_with_signature(
                 model,
                 model_id,

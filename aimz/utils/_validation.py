@@ -61,8 +61,8 @@ def _check_is_fitted(model: ImpactModel) -> None:
     """
     if not model.is_fitted():
         msg = (
-            f"This {type(model).__name__} instance is not fitted yet. Call `.fit()` "
-            "or `.fit_on_batch()` with appropriate arguments before using the model."
+            f"This {type(model).__name__} instance is not fitted yet. Call `.fit()`, "
+            "`.fit_on_batch()`, or `.set_posterior_sample()` before using the model."
         )
         raise NotFittedError(msg)
 

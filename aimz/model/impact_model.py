@@ -166,7 +166,7 @@ class ImpactModel(BaseModel):
         self,
         kernel: Callable,
         rng_key: Array,
-        inference: SVI | MCMC,
+        inference: SVI | MCMC | None = None,
         *,
         param_input: str = "X",
         param_output: str = "y",
@@ -179,7 +179,9 @@ class ImpactModel(BaseModel):
                 every argument by name.
             rng_key: A typed key array from :external:func:`jax.random.key`.
             inference: An :external:class:`~numpyro.infer.svi.SVI` or
-                :external:class:`~numpyro.infer.mcmc.MCMC` instance.
+                :external:class:`~numpyro.infer.mcmc.MCMC` instance, or ``None`` for a
+                model that runs no inference, as one whose posterior samples are set
+                with :meth:`~aimz.ImpactModel.set_posterior_sample`.
             param_input: Name of the ``kernel`` parameter for the input data.
             param_output: Name of the ``kernel`` parameter for the output data.
             card: A :class:`~aimz.CausalCard` declaring the causal scope the modeler
@@ -189,7 +191,7 @@ class ImpactModel(BaseModel):
             KernelValidationError: If the kernel takes variable or positional-only
                 arguments, lacks the input or output parameter, gives the input a
                 default, or gives the output a default other than ``None``.
-            TypeError: If ``inference`` is neither SVI nor MCMC.
+            TypeError: If ``inference`` is neither SVI, MCMC, nor ``None``.
             ValueError: If ``inference`` is SVI with static keyword arguments, which
                 aimz does not pass outside training.
 
@@ -213,7 +215,7 @@ class ImpactModel(BaseModel):
             warn(msg, category=AimzWarning, skip_file_prefixes=_SKIP_FILE_PREFIXES)
             rng_key = random.wrap_key_data(rng_key)
         self._rng_key = rng_key
-        if not isinstance(inference, (SVI, MCMC)):
+        if inference is not None and not isinstance(inference, (SVI, MCMC)):
             msg = (
                 f"Unsupported inference object: `{type(inference).__name__}`. "
                 "Expected `SVI` or `MCMC` from `numpyro.infer`."
@@ -285,10 +287,11 @@ class ImpactModel(BaseModel):
 
     def __str__(self) -> str:
         """Return a summary of the :class:`~aimz.ImpactModel` instance."""
+        inference = None if self.inference is None else type(self.inference).__name__
         out = [
             "<ImpactModel>\n",
             f"Kernel: {getattr(self.kernel, '__name__', type(self.kernel).__name__)}",
-            f"Inference method: {self.inference.__class__.__name__}",
+            f"Inference method: {inference}",
             f"Input parameter: '{self.param_input}'",
             f"Output parameter: '{self.param_output}'",
             f"Fitted: {self._is_fitted}",
@@ -301,6 +304,7 @@ class ImpactModel(BaseModel):
 
     def __repr__(self) -> str:
         """Return a representation of the :class:`~aimz.ImpactModel` instance."""
+        inference = None if self.inference is None else type(self.inference).__name__
         out = [
             "<ImpactModel",
             (
@@ -308,7 +312,7 @@ class ImpactModel(BaseModel):
                 f"{getattr(self.kernel, '__name__', type(self.kernel).__name__)};"
             ),
             f"rng_key_data={random.key_data(self._rng_key)};",
-            f"inference_method={self.inference.__class__.__name__};",
+            f"inference_method={inference};",
             f"param_input={self.param_input!r};",
             f"param_output={self.param_output!r};",
             f"kernel_spec={self.kernel_spec!r};",
@@ -385,8 +389,8 @@ class ImpactModel(BaseModel):
             )
 
     @property
-    def inference(self) -> SVI | MCMC:
-        """The underlying `NumPyro`_ inference object."""
+    def inference(self) -> SVI | MCMC | None:
+        """The underlying `NumPyro`_ inference object, or ``None`` if not set."""
         return self._inference
 
     @property
@@ -1032,9 +1036,10 @@ class ImpactModel(BaseModel):
         Raises:
             NotFittedError: If there is no inference state to sample from: no completed
                 MCMC run, or no ``vi_result`` under SVI.
-            TypeError: If a kernel argument without a default, or the output, is
-                missing under MCMC, or under SVI before the guide has run, as with a
-                ``vi_result`` from another SVI object.
+            TypeError: If the model has no inference object. Also if a kernel argument
+                without a default, or the output, is missing under MCMC, or under SVI
+                before the guide has run, as with a ``vi_result`` from another SVI
+                object.
 
         Warns:
             OutputWarning: If a requested return site is missing from the output, or
@@ -1050,6 +1055,9 @@ class ImpactModel(BaseModel):
             >>> sorted(posterior.posterior.data_vars)
             ['b', 'sigma', 'tau', 'w']
         """
+        if self.inference is None:
+            msg = "`.sample()` is not supported without an inference object."
+            raise TypeError(msg)
         kwargs = _to_jax(kwargs)
         if isinstance(self.inference, MCMC):
             if self.inference.last_state is None:
@@ -1221,7 +1229,8 @@ class ImpactModel(BaseModel):
             KernelValidationError: If a traced site name contains ``/``, a sample or
                 deterministic site is named ``chain`` or ``draw``, or the output site
                 is missing or not an observed sample site.
-            TypeError: If :attr:`~aimz.ImpactModel.param_input` or
+            TypeError: If the model has no inference object, or
+                :attr:`~aimz.ImpactModel.param_input` or
                 :attr:`~aimz.ImpactModel.param_output` is passed as an argument.
 
         Warns:
@@ -1242,6 +1251,9 @@ class ImpactModel(BaseModel):
             >>> bool(np.isfinite(loss))
             True
         """
+        if self.inference is None:
+            msg = "`.train_on_batch()` is not supported without an inference object."
+            raise TypeError(msg)
         _group_kwargs(kwargs, forbid=(self.param_input, self.param_output))
         batch = {self.param_input: X, self.param_output: y, **kwargs}
 
@@ -1325,7 +1337,8 @@ class ImpactModel(BaseModel):
             KernelValidationError: If a traced site name contains ``/``, a sample or
                 deterministic site is named ``chain`` or ``draw``, or the output site
                 is missing or not an observed sample site.
-            TypeError: If :attr:`~aimz.ImpactModel.param_input` or
+            TypeError: If the model has no inference object, or
+                :attr:`~aimz.ImpactModel.param_input` or
                 :attr:`~aimz.ImpactModel.param_output` is passed as an argument.
             ValueError: If ``X`` or ``y`` is 0-D, ``y`` does not share ``X``'s
                 leading-axis size, or ``num_steps`` is less than one with SVI.
@@ -1350,6 +1363,9 @@ class ImpactModel(BaseModel):
             >>> im.vi_result.losses.shape
             (1000,)
         """
+        if self.inference is None:
+            msg = "`.fit_on_batch()` is not supported without an inference object."
+            raise TypeError(msg)
         X, y = _validate_X_y_to_jax(X, y=y)
 
         _group_kwargs(kwargs, forbid=(self.param_input, self.param_output))
@@ -1508,9 +1524,10 @@ class ImpactModel(BaseModel):
             KernelValidationError: If a traced site name contains ``/``, a sample or
                 deterministic site is named ``chain`` or ``draw``, or the output site
                 is missing or not an observed sample site.
-            TypeError: If :attr:`~aimz.ImpactModel.param_input` or
-                :attr:`~aimz.ImpactModel.param_output` is passed as an argument, the
-                inference method is MCMC, or ``y`` is passed with a data loader ``X``.
+            TypeError: If the model has no inference object or its inference method is
+                MCMC, :attr:`~aimz.ImpactModel.param_input` or
+                :attr:`~aimz.ImpactModel.param_output` is passed as an argument, or
+                ``y`` is passed with a data loader ``X``.
             ValueError: If ``X`` or ``y`` is 0-D, ``X`` is empty, ``y`` is missing for
                 an array ``X`` or does not share its leading-axis size, or a data
                 loader lacks the input or output field or yields no batches in an
@@ -1549,6 +1566,9 @@ class ImpactModel(BaseModel):
             >>> im.vi_result.losses.shape
             (500,)
         """
+        if self.inference is None:
+            msg = "`.fit()` is not supported without an inference object."
+            raise TypeError(msg)
         _validate_aligned_inputs(X, y=y)
         if y is None and isinstance(X, ArrayLike):
             msg = (
@@ -1890,7 +1910,7 @@ class ImpactModel(BaseModel):
         Returns:
             A dict of plain Python values with the keys ``kernel`` (the kernel's name),
             ``arguments`` (its parameter names), ``param_input``, ``param_output``,
-            ``inference`` (the class name), ``fitted``, ``num_chains``,
+            ``inference`` (the class name, or ``None``), ``fitted``, ``num_chains``,
             ``num_samples``, ``card`` (the :class:`~aimz.CausalCard` as plain values,
             or ``None``), and ``sites``, which maps each site known from a trace or the
             posterior to:
@@ -1956,7 +1976,9 @@ class ImpactModel(BaseModel):
             "arguments": list(signature(self.kernel).parameters),
             "param_input": self.param_input,
             "param_output": self.param_output,
-            "inference": type(self.inference).__name__,
+            "inference": None
+            if self.inference is None
+            else type(self.inference).__name__,
             "fitted": self._is_fitted,
             "num_chains": self._num_chains,
             "num_samples": self._num_samples,

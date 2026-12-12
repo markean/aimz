@@ -255,6 +255,9 @@ def test_autolog_logs_elbo_history_dataset_and_model_params(
         im = ImpactModel(lm, rng_key=random.key(0), inference=make_svi(lm))
         rng_key = random.key_data(im.rng_key)
         with mlflow.start_run() as run:
+            # A fit rejected for lack of an inference object leaves the run untouched
+            with pytest.raises(TypeError, match="without an inference object"):
+                ImpactModel(lm, rng_key=random.key(0)).fit_on_batch(X=X, y=y)
             im.fit_on_batch(
                 X=X, y=y, rng_key=random.key(1), num_steps=num_steps, progress=False
             )

@@ -79,6 +79,7 @@ Using External MCMC Samples
 ---------------------------
 
 You can also run MCMC directly in `NumPyro`_ and attach the resulting posterior draws via :meth:`~aimz.ImpactModel.set_posterior_sample` for downstream analysis.
+A model that only takes such draws is created without the ``inference`` argument.
 For example:
 
 .. jupyter-execute::
@@ -87,6 +88,8 @@ For example:
     rng_key, rng_subkey = random.split(rng_key)
     mcmc.run(rng_subkey, X, y)
 
+    rng_key, rng_subkey = random.split(rng_key)
+    im = ImpactModel(model, rng_key=rng_subkey)
     im.set_posterior_sample(mcmc.get_samples())
     im.predict_on_batch(X)
 

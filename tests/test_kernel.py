@@ -90,7 +90,7 @@ def test_kernel_signature_validation() -> None:
     im = ImpactModel(kernel, rng_key=random.key(42), inference=make_svi(kernel))
     assert im.describe()["arguments"] == ["X", "y"]
     with pytest.raises(TypeError, match="Unsupported inference object"):
-        ImpactModel(lm, rng_key=random.key(42), inference=None)
+        ImpactModel(lm, rng_key=random.key(42), inference="SVI")
     vi = make_svi(lm)
     with pytest.raises(ValueError, match="static keyword arguments"):
         ImpactModel(
