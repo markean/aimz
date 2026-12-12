@@ -37,7 +37,7 @@ from numpyro.infer import init_to_sample
 from numpyro.infer.inspect import get_dependencies
 from numpyro.ops.provenance import eval_provenance
 
-from aimz._exceptions import _SKIP_FILE_PREFIXES, OutputWarning
+from aimz._exceptions import _SKIP_FILE_PREFIXES, AimzWarning, OutputWarning
 from aimz.model.kernel_spec import KernelSpec
 from aimz.utils._kwargs import _combine, _partition, _to_jax
 from aimz.utils._validation import _validate_kernel_body
@@ -144,6 +144,23 @@ def _trace_kernel(
             if v["type"] == "deterministic" and k != param_output
         ),
     )
+    # A posterior set on an untraced kernel has its sites checked here, by the first
+    # prediction that traces it
+    if (
+        kernel_spec is not None
+        and not kernel_spec.traced
+        and not with_output
+        and (
+            foreign := sorted(
+                {*kernel_spec.sample_sites} - {*sample_sites, *return_sites},
+            )
+        )
+    ):
+        msg = (
+            f"The posterior holds site(s) {', '.join(map(repr, foreign))} that the "
+            "first trace of the kernel does not record."
+        )
+        warn(msg, category=AimzWarning, skip_file_prefixes=_SKIP_FILE_PREFIXES)
     # Dimension names: plates outermost first, then the `infer` event dims, none of
     # them a site name of this or an earlier trace. `scan` stacks values on a leading
     # time axis (`cond` does not), so its sites keep the default names. Only sample

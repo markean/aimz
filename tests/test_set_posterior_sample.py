@@ -96,3 +96,8 @@ def test_chain_layout(
     extra = {**im_lm_svi_fitted.posterior, "_auto_latent": partial["b"]}
     with pytest.warns(AimzWarning, match="no trace of the kernel records"):
         im.set_posterior_sample(extra)
+    # Set before any trace, it warns in the prediction that first traces the kernel
+    im = ImpactModel(lm, rng_key=random.key(0), inference=make_svi(lm))
+    im.set_posterior_sample(extra)
+    with pytest.warns(AimzWarning, match="first trace of the kernel does not record"):
+        im.predict_on_batch(X)
