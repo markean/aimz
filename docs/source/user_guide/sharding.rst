@@ -10,8 +10,8 @@ The on-batch (``*_on_batch``) variants run a single in-memory pass and do not sh
 
 .. note::
 
-   ``shard_axis`` chooses which axis is split across devices, so it has no effect on a single device.
-   The ``shard_axis="obs"`` to ``shard_axis="draw"`` rerun described below is separate: it triggers whenever an observation-aligned posterior would be separated from the observations it indexes (across devices, or across batches when the input is chunked), so it can happen even on a single device.
+   ``shard_axis`` also chooses which axis the batches split, so it matters on a single device too, for the speed and for the draws of sample sites.
+   The ``shard_axis="obs"`` to ``shard_axis="draw"`` rerun described below triggers whenever an observation-aligned posterior would be separated from the observations it indexes (across devices, or across batches when the input is chunked), so it can happen even on a single device.
 
 
 The Two Strategies

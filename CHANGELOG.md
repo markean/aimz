@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - {meth}`~aimz.ImpactModel.fit` now retains a fitted model's loss history and posterior samples when no batch is yielded to draw the posterior from, instead of clearing them before failing ([#609](https://github.com/markean/aimz/issues/609)).
 - {meth}`~aimz.ImpactModel.fit` now queries `len()` only on {class}`~aimz.utils.data.ArrayLoader` (showing no total on the progress bar for other loaders) and iterates each data loader once per epoch, instead of letting `tqdm` call `__len__` or invoke `__iter__` twice ([#616](https://github.com/markean/aimz/issues/616)).
 - A predictive method that is the first call to trace the kernel now warns with {class}`~aimz.AimzWarning` when a posterior set with {meth}`~aimz.ImpactModel.set_posterior_sample` on an untraced model holds sites that the trace does not record (such as a misnamed site, whose kernel site is drawn from its prior), instead of keeping them without notice ([#620](https://github.com/markean/aimz/issues/620)).
+- {meth}`~aimz.ImpactModel.train_on_batch` now raises a `TypeError` under MCMC inference and leaves the model unchanged, matching {meth}`~aimz.ImpactModel.fit`, instead of failing with an `AttributeError` that could leave the model's key advanced ([#624](https://github.com/markean/aimz/issues/624)).
 
 ## [v0.18.1](https://github.com/markean/aimz/releases/tag/v0.18.1) - 2026-11-30
 

@@ -58,7 +58,7 @@ Calling :meth:`~aimz.ImpactModel.fit_on_batch` runs the sampler via :external:me
 aimz moves the sampler's draws to host memory, so ``im.inference.get_samples()`` returns NumPy arrays.
 :meth:`~aimz.ImpactModel.fit_on_batch` and :meth:`~aimz.ImpactModel.sample` pass the data to :external:meth:`~numpyro.infer.mcmc.MCMC.run` as keyword arguments of the kernel, converting NumPy arrays to new JAX arrays on every call and passing JAX arrays as given.
 
-Calling :meth:`~aimz.ImpactModel.fit` with :external:class:`~numpyro.infer.mcmc.MCMC` raises a :exc:`TypeError`, since :meth:`~aimz.ImpactModel.fit` is for minibatch training.
+Calling :meth:`~aimz.ImpactModel.fit` or :meth:`~aimz.ImpactModel.train_on_batch` with :external:class:`~numpyro.infer.mcmc.MCMC` raises a :exc:`TypeError`, since both take SVI steps.
 The :attr:`~aimz.ImpactModel.posterior` property holds the samples combined across chains (``num_chains``), whereas returned output trees preserve the ``chain`` dimension so chain-aware diagnostics such as R-hat work on them directly.
 Generate posterior predictive samples with :meth:`~aimz.ImpactModel.predict` or :meth:`~aimz.ImpactModel.predict_on_batch`.
 

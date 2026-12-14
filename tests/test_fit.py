@@ -35,8 +35,11 @@ def test_fit_argument_errors(synthetic_data: tuple[Array, Array]) -> None:
     X, y = synthetic_data
     mcmc = MCMC(NUTS(lm), num_warmup=10, num_samples=10, progress_bar=False)
     im = ImpactModel(lm, rng_key=random.key(42), inference=mcmc)
-    with pytest.raises(TypeError, match="not supported for MCMC"):
-        im.fit(X, y, batch_size=len(X))
+    before = repr(im)
+    for run in (im.fit, im.train_on_batch):
+        with pytest.raises(TypeError, match="not supported for MCMC"):
+            run(X, y)
+    assert repr(im) == before
 
     def kernel(X: Array, arg: object, y: Array | None = None) -> None:
         pass

@@ -115,6 +115,10 @@ The ATE averages over all units, the average treatment effect on the treated (AT
 
 The treated units come mostly from group 2, which responds the most, so the ATT exceeds the ATE.
 
+By default, each scenario writes every return site to disk.
+When the averages need only ``p``, add ``"return_sites": "p"`` to both scenarios, and ``"store": "memory"`` if the result fits in host memory (see :ref:`in-memory-results`).
+If even ``p`` is too large to keep, average it in the kernel, in float32, as a deterministic site of its own, and return only that site with ``"shard_axis": "draw"``, which keeps the observations whole (see :doc:`sharding`).
+
 
 Relative Effects
 ----------------
