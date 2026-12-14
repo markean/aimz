@@ -1229,8 +1229,8 @@ class ImpactModel(BaseModel):
             KernelValidationError: If a traced site name contains ``/``, a sample or
                 deterministic site is named ``chain`` or ``draw``, or the output site
                 is missing or not an observed sample site.
-            TypeError: If the model has no inference object, or
-                :attr:`~aimz.ImpactModel.param_input` or
+            TypeError: If the model has no inference object or its inference method is
+                MCMC, or :attr:`~aimz.ImpactModel.param_input` or
                 :attr:`~aimz.ImpactModel.param_output` is passed as an argument.
 
         Warns:
@@ -1253,6 +1253,12 @@ class ImpactModel(BaseModel):
         """
         if self.inference is None:
             msg = "`.train_on_batch()` is not supported without an inference object."
+            raise TypeError(msg)
+        if isinstance(self.inference, MCMC):
+            msg = (
+                "`.train_on_batch()` is not supported for MCMC inference. Use "
+                "`.fit_on_batch()` instead."
+            )
             raise TypeError(msg)
         _group_kwargs(kwargs, forbid=(self.param_input, self.param_output))
         batch = {self.param_input: X, self.param_output: y, **kwargs}

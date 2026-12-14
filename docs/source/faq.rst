@@ -134,7 +134,7 @@ Can my kernel compute across observations?
 Only when the observation axis stays whole and in order.
 aimz treats the leading axis as the observation axis and assumes observations are conditionally independent given the model parameters.
 :meth:`~aimz.ImpactModel.fit` shuffles minibatches by default whenever ``batch_size`` splits the data, and the streaming methods batch the input and split each batch across devices under ``shard_axis="obs"``.
-A kernel that computes across observations with array operations—such as a cumulative sum, a lag, a moving average, or a mean across observations—then silently sees partial or reordered data, potentially succeeding on a small input on one device and producing wrong numbers on larger inputs or multiple devices.
+A kernel that computes across observations with array operations—such as a cumulative sum, a lag, a moving average, or a mean that another site reads—then silently sees partial or reordered data, potentially succeeding on a small input on one device and producing wrong numbers on larger inputs or multiple devices.
 
 aimz detects cross-observation dependence only when the kernel trace reveals it:
 
