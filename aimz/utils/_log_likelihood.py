@@ -17,6 +17,7 @@
 from __future__ import annotations
 
 from functools import partial
+from threading import RLock
 from typing import TYPE_CHECKING
 
 import jax.numpy as jnp
@@ -28,6 +29,10 @@ if TYPE_CHECKING:
     from collections.abc import Set as AbstractSet
 
     from numpyro._typing import Message
+
+# NumPyro keeps the handlers of a trace on one stack per process, so threads take turns
+# at tracing a kernel, whatever their model.
+_TRACE_LOCK = RLock()
 
 
 def _pin_subsample_indices(msg: Message, n_rows: int) -> Array | None:
@@ -121,7 +126,8 @@ def _log_likelihood(
             if sample
             else pinned_model
         )
-        model_trace = trace(substituted_model).get_trace(**(model_kwargs or {}))
+        with _TRACE_LOCK:
+            model_trace = trace(substituted_model).get_trace(**(model_kwargs or {}))
 
         return {
             k: site["fn"].log_prob(site["value"])

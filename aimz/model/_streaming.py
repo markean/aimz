@@ -42,6 +42,7 @@ from aimz.utils._kwargs import (
     _split_intervention_fields,
     _to_jax,
 )
+from aimz.utils._log_likelihood import _TRACE_LOCK
 from aimz.utils._output import _select_write_strategy, _write_loop
 from aimz.utils.data import ArrayLoader
 from aimz.utils.data._input_setup import (
@@ -211,7 +212,7 @@ class _OutputStreamer:
         read: set[str] = set()
 
         def record(rows: Mapping[str, object]) -> None:
-            with validation_enabled(is_validate=False):
+            with _TRACE_LOCK, validation_enabled(is_validate=False):
                 model_trace = trace(
                     substitute(
                         seed(kernel, rng_seed=0),
