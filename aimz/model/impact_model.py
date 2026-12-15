@@ -2814,7 +2814,8 @@ class ImpactModel(BaseModel):
             The intervention scenario, with the keys of ``args``.
 
         Raises:
-            TypeError: If ``args`` holds no array under ``X``, as with a data loader.
+            TypeError: If ``args`` holds no array under ``X``, as with a data loader,
+                or a callable in ``changes`` returns ``None``.
             ValueError: If the card's feature count differs from the input's; a name
                 in ``changes`` is neither a treatment nor an editable input, or a
                 treatment spans a name that is not one (such as a sample site, which
