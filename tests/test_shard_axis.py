@@ -23,6 +23,7 @@ import pytest
 from jax import Array, local_device_count, random
 from numpyro import deterministic, sample
 from numpyro.contrib.control_flow import scan
+from numpyro.handlers import substitute
 
 from aimz import ImpactModel, PerformanceWarning
 from aimz.model._planning import _output_nbytes, _plan_execution
@@ -166,6 +167,66 @@ def test_kernel_across_observations_reruns_under_draw(
             X, num_samples=10, store="memory", progress=False
         )
     assert dt.prior_predictive.attrs["shard_axis"] == "draw"
+
+
+@pytest.mark.filterwarnings("ignore:.*skipping initialization of site 'fixed'")
+def test_shared_site_without_draws_reruns_under_draw() -> None:
+    """A site without rows that the posterior lacks keeps the rows whole."""
+
+    def kernel(X: Array, y: Array | None = None, t: Array | None = None) -> None:
+        sample("b", dist.Normal())
+        t = sample("t", dist.Normal(), obs=t)
+        sample("z", dist.Normal(), sample_shape=X.shape)
+        with substitute(data={"fixed": 0.0}):
+            fixed = sample("fixed", dist.Normal())
+        deterministic("mu", X + t + fixed + sample("shock", dist.Normal()))
+        sample("y", dist.Normal(X), obs=y)
+
+    X = np.zeros(4 * local_device_count(), dtype=np.float32)
+    im = ImpactModel(kernel, rng_key=random.key(0))
+    im.set_posterior_sample({"b": np.zeros(8, dtype=np.float32)})
+
+    # Neither a site with rows nor a fixed one counts
+    with pytest.warns(PerformanceWarning, match=r"site\(s\) 'shock', 't', which"):
+        dt = im.predict(X, store="memory", progress=False)
+    assert dt.posterior_predictive.attrs["shard_axis"] == "draw"
+    mu = dt.posterior_predictive["mu"].to_numpy()
+    np.testing.assert_array_equal(mu, np.broadcast_to(mu[..., :1], mu.shape))
+
+    # Sites that the call sets or whose data it passes are not drawn
+    for options in (
+        {"condition": {"shock": 0.0, "t": 0.0}},
+        {"t": jnp.zeros(()), "intervention": {"shock": 0.0}},
+    ):
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            dt = im.predict(X, store="memory", progress=False, **options)
+        assert dt.posterior_predictive.attrs["shard_axis"] == "obs"
+
+    # On one device the rows stay whole only if they fit one batch
+    for num_samples, axis in ((8, "obs"), (10**5, "draw")):
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", PerformanceWarning)
+            planned = _plan_execution(
+                X,
+                shard_axis="obs",
+                batch_size=None,
+                num_samples=num_samples,
+                nbytes=(4, 0),
+                posterior=im.posterior,
+                return_sites=("mu",),
+                kernel=im.kernel,
+                rng_key=im.rng_key,
+                param_input=im.param_input,
+                param_output=im.param_output,
+                kernel_spec=im.kernel_spec,
+                coupled_sites=set(),
+                observed_sites=set(),
+                num_devices=1,
+                plan_cache={},
+                drawn_sites={"shock"},
+            )
+        assert planned[0] == axis
 
 
 @pytest.mark.filterwarnings("ignore:The posterior site")

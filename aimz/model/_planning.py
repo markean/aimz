@@ -87,16 +87,19 @@ def _plan_execution(
     observed_sites: AbstractSet[str],
     num_devices: int,
     plan_cache: dict[tuple, tuple[frozenset[str], bool, dict[str, tuple[int, ...]]]],
+    drawn_sites: AbstractSet[str] = frozenset(),
 ) -> tuple[Literal["obs", "draw"], int | None]:
     """Choose the sharding strategy and the batch size of a streamed call.
 
     When a kernel computes across observations, or a posterior site is sized by the
     row count, an array input's rows must stay whole: the call stays under ``"obs"``
     only as one batch on one device, and otherwise moves to ``"draw"`` with a warning.
-    A ``condition`` value with one entry per observation is passed whole, so it moves
-    the call to ``"draw"`` even then, warning only where ``"obs"`` would split the
-    rows. Deterministic posterior sites are exempt, since the kernel recomputes them;
-    observed and unrecorded ones are not, since a call may take their draws.
+    So does a call that draws a site all rows share, unless it runs as one batch on one
+    device anyway. A ``condition`` value with one entry per observation is passed whole,
+    so it moves the call to ``"draw"`` even then, warning only where ``"obs"`` would
+    split the rows. Deterministic posterior sites are exempt, since the kernel
+    recomputes them; observed and unrecorded ones are not, since a call may take their
+    draws.
 
     Args:
         X: Input array, or a data loader, which batches itself.
@@ -120,6 +123,8 @@ def _plan_execution(
         num_devices: Number of devices the call runs on.
         plan_cache: Outcomes of earlier calls' abstract traces, keyed by shapes and
             constants; updated in place.
+        drawn_sites: The sample sites, the output aside, that an array input's call
+            may draw because neither the posterior nor the call sets them.
 
     Returns:
         The sharding strategy and the batch size, ``None`` for a data loader.
@@ -246,8 +251,7 @@ def _plan_execution(
             model_trace = trace(
                 substitute(
                     seed(model, rng_seed=rng_key),
-                    # A site that already holds a value, as under `substitute`,
-                    # keeps it
+                    # A site that already holds a value, as under `substitute`, keeps it
                     substitute_fn=lambda msg: (
                         None if msg["value"] is not None else init_to_sample(msg)
                     ),
@@ -257,7 +261,14 @@ def _plan_execution(
             return {
                 k: v["value"]
                 for k, v in model_trace.items()
-                if k in return_sites or k in latent
+                if k in return_sites
+                or k in latent
+                # The seed gives keys only to the sites it draws
+                or (
+                    k in drawn_sites
+                    and v["type"] == "sample"
+                    and v["kwargs"]["rng_key"] is not None
+                )
             }
 
         rows = {
@@ -278,20 +289,20 @@ def _plan_execution(
                 leaves,
             )
 
+        obs_batch_size = _resolve_batch_size(
+            batch_size,
+            axis_size=n_obs,
+            other_size=num_samples,
+            num_devices=num_devices,
+            item_nbytes=num_samples * row_nbytes,
+        )
         # Whether each device's batch has size n_obs - 1, which would otherwise mask
         # a posterior site of length n_obs - 1 (such as random-walk increments).
-        fewer_rows = not return_sites and -(
-            -_resolve_batch_size(
-                batch_size,
-                axis_size=n_obs,
-                other_size=num_samples,
-                num_devices=num_devices,
-                item_nbytes=num_samples * row_nbytes,
-            )
-            // num_devices
-        ) == (n_obs - 1)
+        fewer_rows = not return_sites and -(-obs_batch_size // num_devices) == (
+            n_obs - 1
+        )
         # The traces depend only on the call's shapes and constants (and, without
-        # return sites, on the rows per device), so repeated calls reuse their outcome
+        # return sites, on the rows per device), so repeated calls reuse their outcome.
         key = (
             shard_axis,
             return_sites,
@@ -310,16 +321,17 @@ def _plan_execution(
             posterior is None,
             tuple((k, cast("dict", posterior)[k].shape[1:]) for k in latent),
             fewer_rows,
+            frozenset(drawn_sites),
         )
         if key not in plan_cache:
             # Without return sites (`log_likelihood`), the full-row trace runs only
-            # if a latent site's draws do not fit one row fewer, or under `fewer_rows`
+            # if a latent site's draws do not fit one row fewer, or under `fewer_rows`.
             try:
                 shapes = shapes_at(n_obs) if return_sites else {}
             # A kernel that fails on all the rows but runs on its batches (a
             # subsampling plate smaller than the input) plans untraced. An array or a
             # collection of several values passed whole keeps the error: one as long
-            # as a device's rows would pass, each device taking it for its own rows
+            # as a device's rows would pass, each device taking it for its own rows.
             except Exception:
                 if any(np.ndim(v) for v in (*leaves, *constants.values())) or any(
                     len(template) > 1 for *_, template in static
@@ -331,7 +343,7 @@ def _plan_execution(
                 for k, v in shapes.items()
                 if k in return_sites and v.shape[:1] == (n_obs,)
             }
-            follows, failed = {}, False
+            follows, shared, failed = {}, set(), False
             try:
                 if (shapes or not return_sites) and n_obs > 1 and shard_axis == "obs":
                     fewer = shapes_at(n_obs - 1)
@@ -354,6 +366,11 @@ def _plan_execution(
                         and k in fewer
                         and fewer[k].shape != shapes[k].shape
                     }
+                    shared = {
+                        k
+                        for k in shapes.keys() & fewer.keys() & drawn_sites
+                        if fewer[k].shape == shapes[k].shape
+                    }
                     # The prior probe draws global sites from one row, so the kernel
                     # must run on one
                     if posterior is None:
@@ -369,7 +386,7 @@ def _plan_execution(
             except Exception:
                 failed = n_obs > 1
             plan_cache[key] = (
-                frozenset(shapes.keys() & set(return_sites)) - per_row,
+                (frozenset(shapes.keys() & set(return_sites)) - per_row) | shared,
                 failed,
                 follows,
             )
@@ -405,7 +422,8 @@ def _plan_execution(
                 "`shard_axis='draw'`. Pass `shard_axis='draw'` to silence this "
                 "warning."
             )
-        whole = sorted(unsplit)
+        whole = sorted(unsplit.intersection(return_sites))
+        shared = sorted(unsplit.difference(return_sites))
         if param_output in whole:
             msg = (
                 f"The output site {param_output!r} does not have one value "
@@ -432,6 +450,14 @@ def _plan_execution(
                 "`shard_axis='obs'` cannot split them; rerunning with "
                 "`shard_axis='draw'`. Pass `shard_axis='draw'` to silence this "
                 "warning."
+            )
+        elif shared and msg is None and (num_devices > 1 or obs_batch_size < n_obs):
+            msg = (
+                "The posterior has no draws for site(s) "
+                f"{', '.join(map(repr, shared))}, which have no observation axis, so "
+                "`shard_axis='obs'` would draw them anew for every batch and device; "
+                "rerunning with `shard_axis='draw'`. Pass `shard_axis='draw'`, or add "
+                "draws of the site(s) to the posterior, to silence this warning."
             )
         elif rowed and msg is None and batch_size is None:
             # One batch on one device keeps the rows whole
