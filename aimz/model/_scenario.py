@@ -111,7 +111,17 @@ def _build_scenario(
                 edited[argument] = np.array(args[argument])
             array = edited[argument]
             current = array if column is None else array[:, column]
-            value = np.asarray(change(current) if callable(change) else change)
+            value = change
+            if callable(change):
+                # The callable may edit the values it receives in place
+                value = change(current if index is None else current.copy(order="K"))
+                if value is None:
+                    msg = (
+                        f"The callable for {name!r} returned `None` instead of the "
+                        "new values."
+                    )
+                    raise TypeError(msg)
+            value = np.asarray(value)
             try:
                 new = np.broadcast_to(value, current.shape)
             except ValueError:

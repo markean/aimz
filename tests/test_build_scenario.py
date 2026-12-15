@@ -85,9 +85,9 @@ def test_build_scenario_workflow(synthetic_data: tuple[Array, Array]) -> None:
     assert np.array_equal(shifted["c"], np.where(mask, 2.0, 1.0))
     assert shifted["X"] is X_b
 
-    # A name that is not an input, a value that does not broadcast, `observations`
-    # that do not fit, a sample site, `observations` for an input without any, a card
-    # whose features do not fit, and a data loader all raise
+    # A name that is not an input, a value that does not broadcast, `observations` that
+    # do not fit, a sample site, `observations` for an input without any, a callable
+    # that returns `None`, a card whose features do not fit, and a data loader all raise
     for changes, kwargs, match in (
         ({"nope": 0.0}, {}, "none of the inputs"),
         ({"x0": np.zeros(3)}, {}, "broadcast"),
@@ -105,6 +105,8 @@ def test_build_scenario_workflow(synthetic_data: tuple[Array, Array]) -> None:
             {"c": 0.0},
             observations=mask,
         )
+    with pytest.raises(TypeError, match="returned `None`"):
+        im_kw.build_scenario({"X": X_b, "c": c}, {"c": lambda v: v.fill(2.0)})
     im.card = CausalCard(features=("a",), treatments=("a",))
     with pytest.raises(ValueError, match="feature"):
         im.build_scenario(args, {"a": 0.0})
