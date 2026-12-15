@@ -36,6 +36,7 @@ from aimz.utils._kwargs import (
     _split_intervention_fields,
     _to_jax,
 )
+from aimz.utils._log_likelihood import _TRACE_LOCK
 from aimz.utils.data import ArrayLoader
 from aimz.utils.data._input_setup import MAX_BYTES, _resolve_batch_size
 
@@ -248,15 +249,17 @@ def _plan_execution(
                 if intervention
                 else kernel
             )
-            model_trace = trace(
-                substitute(
-                    seed(model, rng_seed=rng_key),
-                    # A site that already holds a value, as under `substitute`, keeps it
-                    substitute_fn=lambda msg: (
-                        None if msg["value"] is not None else init_to_sample(msg)
+            with _TRACE_LOCK:
+                model_trace = trace(
+                    substitute(
+                        seed(model, rng_seed=rng_key),
+                        # A site that already holds a value, as under `substitute`,
+                        # keeps it.
+                        substitute_fn=lambda msg: (
+                            None if msg["value"] is not None else init_to_sample(msg)
+                        ),
                     ),
-                ),
-            ).get_trace(**model_kwargs, **_combine(leaves, static))
+                ).get_trace(**model_kwargs, **_combine(leaves, static))
 
             return {
                 k: v["value"]

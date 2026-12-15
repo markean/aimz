@@ -27,6 +27,7 @@ from itertools import count
 from pathlib import Path
 from shutil import rmtree
 from tempfile import TemporaryDirectory
+from threading import RLock
 from typing import TYPE_CHECKING, Any, ClassVar, Literal, Self, cast
 from warnings import warn
 from weakref import WeakSet
@@ -88,6 +89,7 @@ from aimz.utils._kwargs import (
     _partition,
     _to_jax,
 )
+from aimz.utils._log_likelihood import _TRACE_LOCK
 from aimz.utils._validation import (
     _check_is_fitted,
     _coerce_return_sites,
@@ -114,6 +116,7 @@ if TYPE_CHECKING:
     from aimz.model.causal_card import CausalCard
 
 logger = logging.getLogger(__name__)
+_TEMP_DIR_LOCK = RLock()
 
 
 def _reduce_key(key: Array) -> str | tuple[Any, ...]:
@@ -546,27 +549,28 @@ class ImpactModel(BaseModel):
         Returns:
             The spec of the trace with these arguments.
         """
-        spec, self._kernel_spec = _trace_kernel(
-            args_bound,
-            with_output=with_output,
-            rows_more=rows_more,
-            whole=whole,
-            kernel=self.kernel,
-            rng_key=self.rng_key,
-            param_input=self.param_input,
-            param_output=self.param_output,
-            kernel_spec=self._kernel_spec,
-            specs=self._specs,
-            dims=self._dims,
-            site_sizes=self._site_sizes,
-            observed_sites=self._observed_sites,
-            fitted_sites=self._fitted_sites,
-            coupled_sites=self._coupled_sites,
-            site_parents=self._site_parents,
-            site_upstream=self._site_upstream,
-            site_arguments=self._site_arguments,
-            site_dists=self._site_dists,
-        )
+        with _TRACE_LOCK:
+            spec, self._kernel_spec = _trace_kernel(
+                args_bound,
+                with_output=with_output,
+                rows_more=rows_more,
+                whole=whole,
+                kernel=self.kernel,
+                rng_key=self.rng_key,
+                param_input=self.param_input,
+                param_output=self.param_output,
+                kernel_spec=self._kernel_spec,
+                specs=self._specs,
+                dims=self._dims,
+                site_sizes=self._site_sizes,
+                observed_sites=self._observed_sites,
+                fitted_sites=self._fitted_sites,
+                coupled_sites=self._coupled_sites,
+                site_parents=self._site_parents,
+                site_upstream=self._site_upstream,
+                site_arguments=self._site_arguments,
+                site_dists=self._site_dists,
+            )
 
         return spec
 
@@ -616,10 +620,13 @@ class ImpactModel(BaseModel):
         is created on first use.
         """
         if output_dir is None:
-            if self._temp_dir is None:
-                self._temp_dir = TemporaryDirectory()
-                logger.info("Temporary directory created at: %s", self._temp_dir.name)
-            output_dir = self._temp_dir.name
+            with _TEMP_DIR_LOCK:
+                if self._temp_dir is None:
+                    self._temp_dir = TemporaryDirectory()
+                    logger.info(
+                        "Temporary directory created at: %s", self._temp_dir.name
+                    )
+                output_dir = self._temp_dir.name
             logger.info(
                 "No output directory provided; using the model's temporary directory "
                 "for storing output",
@@ -1104,7 +1111,8 @@ class ImpactModel(BaseModel):
                     msg = f"{self.param_output!r} must be provided in `.sample()`."
                     raise TypeError(msg)
                 rng_key, rng_init = random.split(rng_key)
-                self.inference.init(rng_init, **args_bound)
+                with _TRACE_LOCK:
+                    self.inference.init(rng_init, **args_bound)
             spec = self._kernel_spec
             requested = return_sites is not None
             if return_sites is None and spec is not None and spec.output_observed:
@@ -3147,7 +3155,7 @@ class ImpactModel(BaseModel):
                 if check not in self._plan_cache:
 
                     def run(arrays: list) -> None:
-                        with validation_enabled(is_validate=False):
+                        with _TRACE_LOCK, validation_enabled(is_validate=False):
                             trace(
                                 substitute(
                                     seed(self.kernel, rng_seed=self.rng_key),

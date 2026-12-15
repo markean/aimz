@@ -25,7 +25,7 @@ from jax import Array, lax, tree, vmap
 from jax.core import Tracer
 from numpyro.handlers import do, mask, seed, substitute, trace
 
-from aimz.utils._log_likelihood import _substitute_latent
+from aimz.utils._log_likelihood import _TRACE_LOCK, _substitute_latent
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
@@ -107,7 +107,8 @@ def _sample_forward(
                 else None
             ),
         )
-        model_trace = trace(pinned_model).get_trace(**(model_kwargs or {}))
+        with _TRACE_LOCK:
+            model_trace = trace(pinned_model).get_trace(**(model_kwargs or {}))
 
         if return_sites is None:
             sites = {
