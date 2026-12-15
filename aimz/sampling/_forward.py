@@ -20,7 +20,8 @@ from functools import partial
 from typing import TYPE_CHECKING
 
 import jax.numpy as jnp
-from jax import Array, lax, vmap
+import numpy as np
+from jax import Array, lax, tree, vmap
 from jax.core import Tracer
 from numpyro.handlers import do, mask, seed, substitute, trace
 
@@ -74,6 +75,11 @@ def _sample_forward(
             else None
         ),
     )
+    lengths = [
+        v.shape[0]
+        for v in tree.leaves(model_kwargs)
+        if isinstance(v, (Array, np.ndarray)) and v.ndim
+    ]
 
     def _trace_one_sample(
         sample_input: tuple[Array, dict[str, Array]],
@@ -88,9 +94,20 @@ def _sample_forward(
                 intervened=(intervention or {}).keys(),
             ),
         )
-        model_trace = trace(seed(substituted_model, rng_seed=rng_key)).get_trace(
-            **(model_kwargs or {}),
+        # A plate subsampled to an array argument's length takes the leading indices,
+        # as drawing them needs memory for the whole plate per draw; outside `seed`,
+        # which still splits the plate's key, so the other sites keep theirs.
+        pinned_model = substitute(
+            seed(substituted_model, rng_seed=rng_key),
+            substitute_fn=lambda msg: (
+                jnp.arange(msg["args"][1])
+                if msg["type"] == "plate"
+                and msg["value"] is None
+                and msg["args"][1] in lengths
+                else None
+            ),
         )
+        model_trace = trace(pinned_model).get_trace(**(model_kwargs or {}))
 
         if return_sites is None:
             sites = {
