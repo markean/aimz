@@ -179,7 +179,8 @@ def _dict_to_datatree(
         xr.Dataset(
             {
                 site: xr.DataArray(
-                    np.expand_dims(cast("npt.NDArray", arr), axis=0).reshape(
+                    # A read-only view, so an edit of the tree cannot change the model
+                    np.broadcast_to(cast("npt.NDArray", arr), (1, *arr.shape)).reshape(
                         num_chains,
                         arr.shape[0] // num_chains,
                         *arr.shape[1:],
