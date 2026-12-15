@@ -2351,8 +2351,9 @@ class ImpactModel(BaseModel):
                 batches that split a kernel computing across observations.
             PerformanceWarning: If ``shard_axis="obs"`` cannot split an array input
                 (as for cross-observation sites, return sites without an observation
-                axis, observation-sized posterior sites, or per-observation
-                ``condition`` values; rerunning under ``shard_axis="draw"``),
+                axis, sites without one that the posterior lacks, observation-sized
+                posterior sites, or per-observation ``condition`` values; rerunning
+                under ``shard_axis="draw"``),
                 ``batch_size`` (or a multi-batch
                 :class:`~aimz.utils.data.ArrayLoader`) is not divisible by the device
                 count under ``shard_axis="obs"``, or ``store="memory"`` exceeds
@@ -2405,6 +2406,14 @@ class ImpactModel(BaseModel):
             intervention=intervention,
             spec=spec or self._kernel_spec,
         )
+        # The sites that prediction may draw, as neither the posterior nor the call sets
+        # them
+        drawn_sites = {*cast("KernelSpec", spec).sample_sites} - {
+            self.param_output,
+            *(self._posterior or {}),
+            *(condition or {}),
+            *(intervention or {}),
+        }
         shard_axis, batch_size = _plan_execution(
             X,
             shard_axis=shard_axis,
@@ -2425,6 +2434,7 @@ class ImpactModel(BaseModel):
             observed_sites=self._observed_sites,
             num_devices=self._num_devices,
             plan_cache=self._plan_cache,
+            drawn_sites=drawn_sites,
         )
 
         if rng_key is None:

@@ -52,18 +52,23 @@ When an array input cannot be split across batches or devices under ``shard_axis
 The rerun chooses its own draw chunk size, since a ``batch_size`` supplied for ``shard_axis="obs"`` counts observations rather than draws.
 Pass ``shard_axis="draw"`` explicitly to silence the warning.
 
-An automatic rerun triggers for an array input in three cases (see :ref:`faq-model-compatibility` and :ref:`faq-cross-observation`):
+An automatic rerun triggers for an array input in four cases (see :ref:`faq-model-compatibility` and :ref:`faq-cross-observation`):
 
 * **Observation-sized posterior sites:** In :meth:`~aimz.ImpactModel.predict` and :meth:`~aimz.ImpactModel.log_likelihood`, any non-deterministic posterior site whose shape grows with the observation count (such as a local latent, or increments of length ``n_obs - 1``) cannot be replicated across observation shards.
   Because detection inspects draw shapes, a global latent whose length happens to equal ``n_obs``—or an extra guide site such as ``_auto_latent``, which is better omitted from the posterior—also triggers the rerun with unchanged results.
 * **Cross-observation or control-flow sites:** All streaming methods rerun when the kernel records a site via :external:func:`~numpyro.contrib.control_flow.scan` or :external:func:`~numpyro.contrib.control_flow.cond`, or draws a single event across all observations (see :ref:`faq-cross-observation`).
 * **Unsplittable return sites or fixed-size kernels:** :meth:`~aimz.ImpactModel.predict` and :meth:`~aimz.ImpactModel.sample_prior_predictive` rerun when a return site lacks an observation axis (such as a global deterministic site from a reparameterization) or when the kernel cannot evaluate a smaller slice of observations (such as a fixed-count plate).
+* **Shared sites without posterior draws:** :meth:`~aimz.ImpactModel.predict` reruns when it draws a site without an observation axis that the posterior lacks, and the input would be split into several batches or across devices.
+  Every batch and device would otherwise draw its own values, and averages over observations would vary too little.
+  A site that the call sets with ``intervention`` or ``condition``, or whose data it passes, is not drawn.
 
 .. note::
 
    Data loaders (and array inputs larger than a subsampling plate's ``size``) cannot rerun under ``shard_axis="draw"``:
 
    * For a kernel coupled across observations, streaming a data loader emits an :class:`~aimz.OutputWarning` once the kernel has been traced.
+   * Every batch and device draws its own values for a site without an observation axis that the posterior lacks, without a warning.
+     To let all observations share the values, add draws of the site to the posterior with :meth:`~aimz.ImpactModel.set_posterior_sample`.
    * Return sites without an observation axis raise a ``NotImplementedError`` unless omitted from ``return_sites``.
      When a site is intervened on—or when the kernel cannot trace on a reduced batch size (such as a fixed-count plate)—only length mismatches against the per-device batch size are caught: in :meth:`~aimz.ImpactModel.predict`, a global site matching that batch length is tiled across batches, while in :meth:`~aimz.ImpactModel.sample_prior_predictive` with a loader it receives a fresh prior draw per device and batch (and a kernel that cannot run on a single observation fails with its own error).
 
