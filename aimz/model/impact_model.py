@@ -644,7 +644,7 @@ class ImpactModel(BaseModel):
         timestamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
         # Use the outermost method of this instance in the call stack as suffix
         caller = None
-        for frame in stack():
+        for frame in stack(context=0):
             if frame.frame.f_locals.get("self") is not self:
                 break
             caller = frame.function
@@ -839,7 +839,8 @@ class ImpactModel(BaseModel):
                 deterministic sites.
             shard_axis: ``"obs"`` shards the input across devices and replicates the
                 draws; ``"draw"`` shards the draws and replicates the input, which must
-                then be an array.
+                then be an array. A kernel that computes across observations with array
+                operations, such as a lag, needs ``"draw"``.
             batch_size: Observations per batch under ``"obs"``, draws per batch under
                 ``"draw"``, and the chunk size of the stored results. Chosen
                 automatically if ``None``; ignored for a data loader.
@@ -1679,10 +1680,18 @@ class ImpactModel(BaseModel):
             )
             # An unobserved output skips this check; the spec build below rejects it
             with validation_enabled(is_validate=False):
+                # A subsampled plate takes its leading indices, which the check does not
+                # read, since drawing them compiles anew on every call on CPU.
                 model_trace = trace(
                     substitute(
                         seed(self.kernel, rng_seed=self.rng_key),
-                        substitute_fn=init_to_sample,
+                        substitute_fn=lambda msg: (
+                            jnp.arange(msg["args"][1])
+                            if msg["type"] == "plate"
+                            and msg["value"] is None
+                            and msg["args"][1] < msg["args"][0]
+                            else init_to_sample(msg)
+                        ),
                     ),
                 ).get_trace(**{**batch, **kwargs_extra})
             site = model_trace.get(self.param_output, {})
@@ -1867,7 +1876,7 @@ class ImpactModel(BaseModel):
                 if pending is not None:
                     loss_batch = device_get(pending)
                     losses_epoch.append(loss_batch)
-                    pbar.set_postfix({"loss": f"{float(loss_batch):.4f}"})
+                    pbar.set_postfix(loss=f"{float(loss_batch):.4f}", refresh=False)
                 pending = loss
             if pending is not None:
                 losses_epoch.append(device_get(pending))
@@ -2319,7 +2328,8 @@ class ImpactModel(BaseModel):
                 deterministic sites.
             shard_axis: ``"obs"`` shards the input across devices and replicates the
                 posterior; ``"draw"`` shards the posterior and replicates the input,
-                which must then be an array.
+                which must then be an array. A kernel that computes across observations
+                with array operations, such as a lag, needs ``"draw"``.
             batch_size: Observations per batch under ``"obs"``, draws per batch under
                 ``"draw"``, and the chunk size of the stored results. Chosen
                 automatically if ``None``; ignored for a data loader.
@@ -3009,8 +3019,9 @@ class ImpactModel(BaseModel):
                 if ``X`` is a data loader.
             shard_axis: ``"obs"`` shards the input across devices and replicates the
                 posterior; ``"draw"`` shards the posterior and replicates the input,
-                which must then be an array. Without posterior samples, ``"obs"`` is
-                used.
+                which must then be an array. A kernel that computes across observations
+                with array operations, such as a lag, needs ``"draw"``. Without
+                posterior samples, ``"obs"`` is used.
             batch_size: Observations per batch under ``"obs"``, draws per batch under
                 ``"draw"``, and the chunk size of the stored results. Chosen
                 automatically if ``None``; ignored for a data loader.

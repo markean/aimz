@@ -15,7 +15,8 @@ Each batch must satisfy the following:
 * Any additional per-observation array argument of the kernel is supplied as a field named after that parameter.
   Keyword arguments passed alongside the loader are constants of the call, passed whole to every batch (see :ref:`streaming-keyword-arguments`), and must not repeat a field's name.
 * Every field has the batch's observations on its leading axis, and all fields share that axis size.
-* Field names and the shapes beyond the leading axis stay the same from batch to batch.
+* Field names, data types, and the shapes beyond the leading axis stay the same from batch to batch.
+* Its arrays are not written to again, since a batch can still be read while the next one is produced: a loader that refills one buffer can silently give wrong results, in training too.
 
 Batches may differ in size, and the loader does not need to define ``__len__``.
 Padding for multi-device sharding and device placement are handled by aimz one batch at a time, so a loader yields exactly its own observations.
@@ -178,6 +179,7 @@ For fine-grained control (e.g., custom scheduling, gradient accumulation, or ear
 
 :meth:`~aimz.ImpactModel.train_on_batch` takes the input and output as ``X`` and ``y``, so ``im.train_on_batch(**batch)`` works with the default parameter names.
 With custom :attr:`~aimz.ImpactModel.param_input` and :attr:`~aimz.ImpactModel.param_output`, pass those fields positionally, for example ``im.train_on_batch(batch.pop("x"), batch.pop("obs"), **batch)``.
+Each call sees only its batch, so it gives none of the warnings :meth:`~aimz.ImpactModel.fit` gives about minibatches of an array or an :class:`~aimz.utils.data.ArrayLoader`, such as the one for an output not scaled to the whole data.
 
 
 .. _external-loaders:

@@ -134,6 +134,7 @@ Downstream summaries, group-bys, quantiles, and :meth:`~aimz.ImpactModel.estimat
 Call :external:meth:`~xarray.DataTree.load` on the result (or :external:meth:`~xarray.DataArray.load` on a variable) to materialize plain eager NumPy arrays, for example when iterating on many small selections, where per-operation Dask_ scheduling overhead dominates.
 
 Use it when the complete result comfortably fits in host memory.
+A result you no longer reference keeps its arrays until Python's garbage collector runs, so in a loop over large results call ``gc.collect()`` in each iteration.
 ``output_dir`` does not apply and must be left ``None``.
 Unlike the on-batch methods, ``store="memory"`` still batches (and, on multiple devices, shards) the computation, so it handles inputs that a single unbatched pass cannot.
 
@@ -180,6 +181,7 @@ Quick Recommendations
 * If :meth:`~aimz.ImpactModel.predict` warns that posterior sites are as long as the number of observations, it automatically reruns under ``shard_axis="draw"``.
   Pass ``shard_axis="draw"`` explicitly to silence the warning.
   For posterior shapes that remain incompatible with chunked execution, call :meth:`~aimz.ImpactModel.predict_on_batch` directly.
+* The kernel computes across observations with array operations, such as a cumulative sum, a lag, or a position from ``jnp.arange(X.shape[0])``: pass ``shard_axis="draw"`` or use on-batch, since batches and devices otherwise split the observations without a warning; see :ref:`faq-cross-observation`.
 * Custom training loop: iterate with :meth:`~aimz.ImpactModel.train_on_batch`.
 * Need multi-device (sharding) execution: streaming; see :doc:`sharding` for choosing ``shard_axis``.
 * Need raw NumPy/dict outputs (no :external:class:`xarray.DataTree`): on-batch with ``return_datatree=False``.

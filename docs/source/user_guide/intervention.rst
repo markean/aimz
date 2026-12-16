@@ -43,6 +43,7 @@ Before fitting, you can explore the model's prior predictions with ``z`` fixed a
 After fitting, the same mapping applies the intervention while using posterior samples for the remaining latent sites.
 A latent site downstream of the intervened site keeps its posterior draws and blocks the intervention (emitting an :class:`~aimz.OutputWarning`, except through latent or output sites inside a :external:func:`~numpyro.contrib.control_flow.scan` body); see :doc:`estimands` for how to route effects through deterministic computations.
 Likewise, a change to ``X`` or a keyword argument that reaches the output only through posterior-fixed latent sites—or an intervention whose only path runs through a non-intervened observed site whose data are supplied—produces an effect of zero without a warning.
+If such a change, or an intervention that a latent site blocks, also reaches the output by another path, the effect comes from that path alone, again without a warning.
 Here, the baseline holds ``z`` at one and the modified scenario holds it at zero, both drawn with the same key:
 
 .. code-block:: python
@@ -74,6 +75,8 @@ One baseline and one intervention scenario must be provided, either eagerly (``o
 Mixing is allowed; for example, a precomputed baseline can be supplied with ``output_baseline`` while the intervention is generated lazily with ``args_intervention`` (or the reverse).
 Use the same predictive group, variable sets, and shapes for both scenarios so their draws can be compared.
 Scenarios drawn by the same method with the same ``rng_key`` are paired: they use the same random numbers, so their draws differ only through the intervention.
+Pass the data of an observed site in both scenarios or in neither.
+A site that only one of them draws shifts the random numbers of every site after it, so the output, and under the prior every later latent site, is unpaired without a warning.
 Two lazily generated scenarios share a key automatically; for precomputed or mixed scenarios, pass the same ``rng_key`` to each, as in the examples below.
 The method warns if the ``posterior`` groups of the two scenarios hold different samples, as when one scenario was computed before a refit.
 It also warns if the output, or any site under the prior, was not drawn in both scenarios with the same key, sharding strategy, and batching, which it reads from the attributes of the scenarios (see :ref:`output-attributes`).
