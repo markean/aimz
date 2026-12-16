@@ -60,6 +60,7 @@ def _trace_kernel(
     param_output: str,
     kernel_spec: KernelSpec | None,
     specs: dict[tuple, KernelSpec],
+    relations: dict[tuple, tuple[dict[str, set[str]], dict[str, set[str]]]],
     dims: dict[str, tuple[str, ...]],
     site_sizes: dict[str, tuple[int, int]],
     observed_sites: set[str],
@@ -316,8 +317,11 @@ def _trace_kernel(
                 ),
                 leaves,
             )
-    for k, v in cast("Mapping[str, Mapping]", deps["prior_dependencies"]).items():
-        site_parents[k] = set(v) - {k}
+    parents = {
+        k: set(v) - {k}
+        for k, v in cast("Mapping[str, Mapping]", deps["prior_dependencies"]).items()
+    }
+    site_parents.update(parents)
     # The sample sites and array arguments each site is computed from, for `describe`
     # and the intervention checks: the kernel reruns abstractly on stand-ins tagged
     # with their names. Control-flow sites get no stand-in and are left out; if the
@@ -371,10 +375,11 @@ def _trace_kernel(
 
         return {k: v for k, v in computed.items() if k in reported}
 
+    upstream: dict[str, set[str]] = {}
     with suppress(Exception):
         for k, tags in eval_provenance(read, **arguments, **sites).items():
             found = frozenset().union(*tags)
-            site_upstream[k] = {
+            site_upstream[k] = upstream[k] = {
                 tag.removeprefix("site:") for tag in found if tag.startswith("site:")
             }
             # A scalar carries no tag, so the arguments of earlier traces are kept
@@ -390,10 +395,19 @@ def _trace_kernel(
         output_observed=bool(with_output),
     )
     # The posterior covers the sample sites of the first trace and of traces with the
-    # output, not those only a later prediction samples, such as a forecast
+    # output, not those only a later prediction samples, such as a forecast.
     if with_output or prev is None or not prev.traced:
         fitted_sites.update(sample_sites)
     specs[static] = spec
+    if parents and not with_output:
+        # Parents of a deterministic output: the latent sample sites it is computed from
+        if param_output not in parents and param_output in upstream:
+            parents[param_output] = upstream[param_output] & {
+                k
+                for k, v in model_trace.items()
+                if v["type"] == "sample" and not v.get("is_observed")
+            }
+        relations[static] = (parents, upstream or site_upstream)
     kernel_spec = (
         KernelSpec(
             traced=True,

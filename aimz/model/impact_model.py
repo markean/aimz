@@ -258,6 +258,11 @@ class ImpactModel(BaseModel):
         ] = {}
         # The spec of each set of call arguments traced so far, by their static part
         self._specs: dict[tuple, KernelSpec] = {}
+        # The site relations of each prediction trace, for the intervention check
+        self._relations: dict[
+            tuple,
+            tuple[dict[str, set[str]], dict[str, set[str]]],
+        ] = {}
         self._num_devices = local_device_count()
         if self._num_devices > 1:
             mesh = make_mesh(
@@ -345,6 +350,7 @@ class ImpactModel(BaseModel):
                 in {
                     "_num_devices",
                     "_plan_cache",
+                    "_relations",
                     "_specs",
                     "_temp_dir",
                     "_streamer",
@@ -561,6 +567,7 @@ class ImpactModel(BaseModel):
                 param_output=self.param_output,
                 kernel_spec=self._kernel_spec,
                 specs=self._specs,
+                relations=self._relations,
                 dims=self._dims,
                 site_sizes=self._site_sizes,
                 observed_sites=self._observed_sites,
@@ -2216,12 +2223,16 @@ class ImpactModel(BaseModel):
             kernel_spec=spec,
             fixed=(self._posterior or {}).keys(),
         )
+        parents, upstream = self._relations.get(
+            _partition(args_bound)[1],
+            (self._site_parents, self._site_upstream),
+        )
         _warn_unreachable_intervention(
             intervention,
             output=self.param_output,
-            parents=self._site_parents,
-            upstream=self._site_upstream,
-            fixed=(self._posterior or {}).keys(),
+            parents=parents,
+            upstream=upstream,
+            fixed=(self._posterior or {}).keys() | (condition or {}).keys(),
         )
 
         if rng_key is None:
@@ -2392,8 +2403,14 @@ class ImpactModel(BaseModel):
         # Checks and planning use a trace with the call's own arguments; a data loader
         # has none before its batches, so it uses the sites of every trace so far
         spec = self._kernel_spec
+        parents, upstream = self._site_parents, self._site_upstream
         if isinstance(X, ArrayLike):
-            spec = self._call_spec(self._bind_kernel_args(X, kwargs=kwargs))
+            args_bound = self._bind_kernel_args(X, kwargs=kwargs)
+            spec = self._call_spec(args_bound)
+            parents, upstream = self._relations.get(
+                _partition(args_bound)[1],
+                (parents, upstream),
+            )
         _validate_intervention(intervention, kernel_spec=spec)
         _validate_condition(
             condition,
@@ -2403,9 +2420,9 @@ class ImpactModel(BaseModel):
         _warn_unreachable_intervention(
             intervention,
             output=self.param_output,
-            parents=self._site_parents,
-            upstream=self._site_upstream,
-            fixed=(self._posterior or {}).keys(),
+            parents=parents,
+            upstream=upstream,
+            fixed=(self._posterior or {}).keys() | (condition or {}).keys(),
         )
 
         requested = return_sites is not None
