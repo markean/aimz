@@ -244,7 +244,8 @@ def _warn_unreachable_intervention(
         msg = (
             f"Intervention site(s) {', '.join(map(repr, blocked))} reach the output "
             f"site {output!r} only through sites whose values are taken from the "
-            "posterior or intervened on, so the draws do not respond to them."
+            "posterior, conditioned on, or intervened on, so the draws do not respond "
+            "to them."
         )
         warn(msg, category=OutputWarning, skip_file_prefixes=_SKIP_FILE_PREFIXES)
 

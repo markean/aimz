@@ -99,7 +99,7 @@ Find out first how the kernel receives the treatment. `im.describe()` lists the 
 
 A change carries no effect when its path to the output is blocked:
 
-- A latent sample site downstream keeps its posterior draws and does not pass the change on. `predict` and `predict_on_batch`, and so `estimate_effect`, warn with `OutputWarning` when an intervention reaches the output only through such sites. With no warning, the effect is exactly zero when a keyword argument or a part of `X` reaches the output only through such sites, or when an intervention's only path runs through an observed site that is not intervened on and whose data are passed. Route the path through deterministic computations.
+- A latent sample site downstream keeps its posterior draws and does not pass the change on. `predict` and `predict_on_batch`, and so `estimate_effect`, warn with `OutputWarning` when an intervention reaches the output only through such sites or sites named in `condition`. With no warning, the effect is exactly zero when a keyword argument or a part of `X` reaches the output only through such sites, or when an intervention's only path runs through an observed site that is not intervened on and whose data are passed. Route the path through deterministic computations.
 - A sample site inside a `scan` body is not intervened on at all (see the mistakes below). On a `scan` kernel the warning above also misses a path through a latent site in the body and, for an intervened observed site, an output inside the body. A keyword argument read only into the distribution of a latent site in the body changes nothing either.
 
 ## Effects
