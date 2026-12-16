@@ -252,7 +252,7 @@ def _build_datatree(
             "num_chains": group_chains,
             **(attrs or {}),
         }
-        open_group(data, mode="r+").attrs.update(stored)
+        open_group(data, mode="r+").update_attributes(stored)
         out[group] = _zarr_to_datatree(data)
         out[group].attrs["artifact_path"] = str(data)
         out.attrs["artifact_path"] = str(data)

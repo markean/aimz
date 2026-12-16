@@ -34,7 +34,7 @@ Fix it by renaming your arguments to ``X`` / ``y`` or supplying ``param_input`` 
 
 The methods that take an input keep their own ``X`` and ``y`` parameters regardless of what the kernel calls them.
 Pass the input as ``X`` and the output as ``y``, including in the argument dictionaries of :meth:`~aimz.ImpactModel.estimate_effect` (for example, ``{"X": X}``); passing the kernel's own names, such as ``features=X``, raises a ``TypeError``.
-Method parameters such as ``intervention``, ``condition``, and ``rng_key`` never reach the kernel either, so rename any kernel argument that shares one of those names; passing a non-mapping ``condition`` raises a ``TypeError`` saying so.
+Method parameters such as ``intervention``, ``condition``, ``store``, and ``rng_key`` never reach the kernel either, so rename any kernel argument that shares one of those names; passing a non-mapping ``condition`` raises a ``TypeError`` saying so.
 Data loader batches, in contrast, are keyed by the kernel's parameter names (see :doc:`user_guide/dataloader`), and so are the keyword arguments of :meth:`~aimz.ImpactModel.sample`, which forwards them to the kernel under MCMC and to the guide under SVI.
 
 
@@ -134,7 +134,7 @@ Can my kernel compute across observations?
 Only when the observation axis stays whole and in order.
 aimz treats the leading axis as the observation axis and assumes observations are conditionally independent given the model parameters.
 :meth:`~aimz.ImpactModel.fit` shuffles minibatches by default whenever ``batch_size`` splits the data, and the streaming methods batch the input and split each batch across devices under ``shard_axis="obs"``.
-A kernel that computes across observations with array operations—such as a cumulative sum, a lag, a moving average, or a mean that another site reads—then silently sees partial or reordered data, potentially succeeding on a small input on one device and producing wrong numbers on larger inputs or multiple devices.
+A kernel that computes across observations with array operations—such as a cumulative sum, a lag, a moving average, a mean that another site reads, or a position from ``jnp.arange(X.shape[0])``—then silently sees partial or reordered data, potentially succeeding on a small input on one device and producing wrong numbers on larger inputs or multiple devices.
 
 aimz detects cross-observation dependence only when the kernel trace reveals it:
 
