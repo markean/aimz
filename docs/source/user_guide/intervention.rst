@@ -44,6 +44,7 @@ After fitting, the same mapping applies the intervention while using posterior s
 A latent site downstream of the intervened site keeps its posterior draws and blocks the intervention (emitting an :class:`~aimz.OutputWarning`, except through latent or output sites inside a :external:func:`~numpyro.contrib.control_flow.scan` body); see :doc:`estimands` for how to route effects through deterministic computations.
 Likewise, a change to ``X`` or a keyword argument that reaches the output only through posterior-fixed latent sites—or an intervention whose only path runs through a non-intervened observed site whose data are supplied—produces an effect of zero without a warning.
 If such a change, or an intervention that a latent site blocks, also reaches the output by another path, the effect comes from that path alone, again without a warning.
+On a model whose posterior was set with :meth:`~aimz.ImpactModel.set_posterior_sample` rather than fitted, a data loader input misses the warning for a blocked intervention before a call with an array input, and can miss it after one.
 Here, the baseline holds ``z`` at one and the modified scenario holds it at zero, both drawn with the same key:
 
 .. code-block:: python

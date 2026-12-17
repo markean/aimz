@@ -296,9 +296,9 @@ class _AppendWriteStrategy(_WriteStrategy):
         axis: int,
         dims: Mapping[str, Sequence[str]] | None = None,
     ) -> None:
-        """Open the Zarr group at ``artifact_path`` for writing."""
+        """Create the Zarr group at ``artifact_path``, an empty or missing directory."""
         self._artifact_path = artifact_path
-        self._zarr_group = open_group(artifact_path, mode="w")
+        self._zarr_group = open_group(artifact_path, mode="w-")
         self._chunk_size = batch_size
         self._axis = axis
         self._dims = dims or {}
@@ -358,9 +358,9 @@ class _SliceWriteStrategy(_WriteStrategy):
         axis: int,
         dims: Mapping[str, Sequence[str]] | None = None,
     ) -> None:
-        """Open the Zarr group at ``artifact_path`` for writing."""
+        """Create the Zarr group at ``artifact_path``, an empty or missing directory."""
         self._artifact_path = artifact_path
-        self._zarr_group = open_group(artifact_path, mode="w")
+        self._zarr_group = open_group(artifact_path, mode="w-")
         self._total = total
         self._chunk_size = min(batch_size, total)
         self._axis = axis

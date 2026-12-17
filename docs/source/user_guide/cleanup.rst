@@ -11,6 +11,7 @@ Creation Logic
 When a persistent-store call is made with ``output_dir=None`` (the default), the model creates a process-scoped temporary root directory (via :class:`tempfile.TemporaryDirectory`) the first time such a call occurs.
 Each invocation then writes to a timestamped subdirectory under that root, ensuring that earlier results are never overwritten.
 Subdirectories follow the pattern ``<UTC-timestamp>_<caller_name>/``, where ``<caller_name>`` is the name of the method that triggered the write operation.
+A name that another call already took gets the suffix ``_1``, ``_2``, and so on.
 This root directory is stored in the :attr:`~aimz.ImpactModel.temp_dir` attribute and reused for subsequent calls until the user invokes :meth:`~aimz.ImpactModel.cleanup`.
 
 Example Layout (implicit temp root)::
