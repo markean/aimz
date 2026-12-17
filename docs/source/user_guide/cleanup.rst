@@ -3,7 +3,7 @@ Output Directory Cleanup
 
 The streaming methods of :class:`~aimz.ImpactModel` persist results (e.g., posterior predictive samples, predictions) to disk by default (``store="persistent"``) to support large datasets and memory efficiency.
 Each of these methods accepts an ``output_dir`` parameter (see :doc:`streaming_and_on_batch` for their broader I/O behavior).
-This page focuses on managing the temporary directory created when the user does not supply ``output_dir`` and on the :meth:`~aimz.ImpactModel.cleanup` method, as well as the :meth:`~aimz.ImpactModel.cleanup_models` class method, which removes temporary directories for all live model instances.
+This page focuses on managing the temporary directory created when you do not supply ``output_dir`` and on the :meth:`~aimz.ImpactModel.cleanup` method, as well as the :meth:`~aimz.ImpactModel.cleanup_models` class method, which removes temporary directories for all live model instances.
 
 
 Creation Logic
@@ -12,7 +12,7 @@ When a persistent-store call is made with ``output_dir=None`` (the default), the
 Each invocation then writes to a timestamped subdirectory under that root, ensuring that earlier results are never overwritten.
 Subdirectories follow the pattern ``<UTC-timestamp>_<caller_name>/``, where ``<caller_name>`` is the name of the method that triggered the write operation.
 A name that another call already took gets the suffix ``_1``, ``_2``, and so on.
-This root directory is stored in the :attr:`~aimz.ImpactModel.temp_dir` attribute and reused for subsequent calls until the user invokes :meth:`~aimz.ImpactModel.cleanup`.
+This root directory is stored in the :attr:`~aimz.ImpactModel.temp_dir` attribute and reused for subsequent calls until you invoke :meth:`~aimz.ImpactModel.cleanup`.
 
 Example Layout (implicit temp root)::
 
@@ -21,7 +21,7 @@ Example Layout (implicit temp root)::
         20260926T185359570134Z_log_likelihood/
         20260926T185419208087Z_predict/
 
-If the user provides ``output_dir``, that directory becomes the root, and it will be created if it does not already exist.
+If you provide ``output_dir``, that directory becomes the root, and it will be created if it does not already exist.
 The same timestamped subdirectory pattern is used there (e.g., ``my_runs/20250917T013040123456Z_predict``).
 An explicit ``output_dir`` is **not** deleted by :meth:`~aimz.ImpactModel.cleanup`, since you manage its lifecycle directly.
 Calls made with ``store="memory"`` bypass all of this: they write nothing and never create the temporary root.

@@ -94,8 +94,8 @@ Both scenarios are drawn with the same random key, so their draws differ only th
     :hide-output:
 
     effect = im.estimate_effect(
-        args_baseline={"X": X, "trt": 0.0},
-        args_intervention={"X": X, "trt": 1.0},
+        args_baseline={"X": X, "trt": np.zeros(n_obs)},
+        args_intervention={"X": X, "trt": np.ones(n_obs)},
     )
 
 The result is a :class:`~xarray.DataTree`.
