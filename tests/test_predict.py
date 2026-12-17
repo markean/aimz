@@ -16,7 +16,9 @@
 
 import warnings
 from collections.abc import Iterator
+from datetime import UTC, datetime
 from pathlib import Path
+from types import SimpleNamespace
 
 import jax.numpy as jnp
 import numpy as np
@@ -140,6 +142,7 @@ def test_predict_warns_on_unknown_return_site(
 def test_predict_after_cleanup(
     synthetic_data: tuple[Array, Array],
     tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """A model recreates its temporary directory after `cleanup`."""
     X, y = synthetic_data
@@ -169,6 +172,22 @@ def test_predict_after_cleanup(
         progress=False,
     )
     assert set(dt.posterior_predictive.data_vars) == {"y"}
+
+    # Calls with the same timestamp get numbered directories
+    now = datetime.now(UTC)
+    monkeypatch.setattr(
+        "aimz.model.impact_model.datetime",
+        SimpleNamespace(now=lambda _: now),
+    )
+    names = [
+        Path(
+            im.predict(X, batch_size=99, output_dir=tmp_path, progress=False).attrs[
+                "artifact_path"
+            ],
+        ).name
+        for _ in range(3)
+    ]
+    assert names[1:] == [f"{names[0]}_1", f"{names[0]}_2"]
 
 
 def test_predict_per_observation_intervention(

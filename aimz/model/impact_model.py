@@ -117,6 +117,8 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 _TEMP_DIR_LOCK = RLock()
+# Threads take turns at splitting a model's key, except in fit
+_KEY_LOCK = RLock()
 
 
 def _reduce_key(key: Array) -> str | tuple[Any, ...]:
@@ -624,7 +626,8 @@ class ImpactModel(BaseModel):
         """Create a ``<UTC timestamp>_<caller>`` directory for one disk-backed call.
 
         Without an ``output_dir``, it goes under the model's temporary directory, which
-        is created on first use.
+        is created on first use. A name that another call took gets the suffix ``_1``,
+        ``_2``, and so on.
         """
         if output_dir is None:
             with _TEMP_DIR_LOCK:
@@ -649,7 +652,12 @@ class ImpactModel(BaseModel):
                 break
             caller = frame.function
         artifact_path = output_dir / f"{timestamp}_{caller}"
-        artifact_path.mkdir(parents=False, exist_ok=False)
+        for n in count(1):
+            try:
+                artifact_path.mkdir(parents=False, exist_ok=False)
+                break
+            except FileExistsError:
+                artifact_path = output_dir / f"{timestamp}_{caller}_{n}"
 
         return artifact_path
 
@@ -773,7 +781,8 @@ class ImpactModel(BaseModel):
         )
 
         if rng_key is None:
-            self._rng_key, rng_key = random.split(self._rng_key)
+            with _KEY_LOCK:
+                self._rng_key, rng_key = random.split(self._rng_key)
 
         prior_predictive_samples = device_get(
             _sample_forward(
@@ -981,7 +990,8 @@ class ImpactModel(BaseModel):
         )
 
         if rng_key is None:
-            self._rng_key, rng_key = random.split(self._rng_key)
+            with _KEY_LOCK:
+                self._rng_key, rng_key = random.split(self._rng_key)
 
         return self._stream_to_datatree(
             lambda artifact_path: self._streamer.write_predictive(
@@ -1110,9 +1120,10 @@ class ImpactModel(BaseModel):
                 )
                 raise NotFittedError(msg)
             if rng_key is None:
-                self._rng_key, rng_key = random.split(self._rng_key)
+                with _KEY_LOCK:
+                    self._rng_key, rng_key = random.split(self._rng_key)
             # A guide that has not run yet is set up before the draws, with the output
-            # observed as in training
+            # observed as in training.
             if self.inference.constrain_fn is None:
                 args_bound = signature(self.kernel).bind(**kwargs).arguments
                 if self.param_output not in args_bound:
@@ -1299,7 +1310,8 @@ class ImpactModel(BaseModel):
             )
         if self._vi_state is None or svi.constrain_fn is None:
             if rng_key is None:
-                self._rng_key, rng_key = random.split(self._rng_key)
+                with _KEY_LOCK:
+                    self._rng_key, rng_key = random.split(self._rng_key)
             state = svi.init(rng_key, **batch)
             self._vi_state = state if self._vi_state is None else self._vi_state
         # Array leaves are traced; every other value is static
@@ -1398,7 +1410,8 @@ class ImpactModel(BaseModel):
         )
         self._build_kernel_spec(args_bound, with_output=True)
         if rng_key is None:
-            self._rng_key, rng_key = random.split(self._rng_key)
+            with _KEY_LOCK:
+                self._rng_key, rng_key = random.split(self._rng_key)
         rng_key, rng_subkey = random.split(rng_key)
         # Release the placement of the posterior this call replaces
         self._streamer.place_posterior(None, sharding=None)
@@ -2245,7 +2258,8 @@ class ImpactModel(BaseModel):
         )
 
         if rng_key is None:
-            self._rng_key, rng_key = random.split(self._rng_key)
+            with _KEY_LOCK:
+                self._rng_key, rng_key = random.split(self._rng_key)
 
         sites = _coerce_return_sites(
             return_sites,
@@ -2473,7 +2487,8 @@ class ImpactModel(BaseModel):
         )
 
         if rng_key is None:
-            self._rng_key, rng_key = random.split(self._rng_key)
+            with _KEY_LOCK:
+                self._rng_key, rng_key = random.split(self._rng_key)
 
         group = "posterior_predictive" if in_sample else "predictions"
 
@@ -2643,7 +2658,8 @@ class ImpactModel(BaseModel):
             and args_baseline.get("rng_key") is None
             and args_intervention.get("rng_key") is None
         ):
-            self._rng_key, rng_key = random.split(self._rng_key)
+            with _KEY_LOCK:
+                self._rng_key, rng_key = random.split(self._rng_key)
             args_baseline = {**args_baseline, "rng_key": rng_key}
             args_intervention = {**args_intervention, "rng_key": rng_key}
 

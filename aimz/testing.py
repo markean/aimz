@@ -38,6 +38,8 @@ if TYPE_CHECKING:
 
     from aimz.model.causal_card import CausalCard
 
+__all__ = ["kernel", "make_data", "make_model"]
+
 
 def kernel(
     X: Array,
