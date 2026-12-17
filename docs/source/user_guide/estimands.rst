@@ -117,7 +117,7 @@ The treated units come mostly from group 2, which responds the most, so the ATT 
 
 By default, each scenario writes every return site to disk.
 When the averages need only ``p``, add ``"return_sites": "p"`` to both scenarios, and ``"store": "memory"`` if the result fits in host memory (see :ref:`in-memory-results`).
-If even ``p`` is too large to keep, average it in the kernel, in float32, as a deterministic site of its own, and return only that site with ``"shard_axis": "draw"``, which keeps the observations whole (see :doc:`sharding`).
+When the inputs fit on device but the ``(num_samples, n_obs)`` draws of ``p`` are too large to store, average ``p`` inside the kernel as its own deterministic site (casting to ``float32`` first if the kernel uses reduced precision) and return only that site with ``"shard_axis": "draw"``, which keeps the observations whole (see :doc:`sharding`).
 
 
 Relative Effects

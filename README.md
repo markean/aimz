@@ -53,6 +53,8 @@ For additional details, see the full [installation guide](https://aimz.readthedo
 ## Quick start
 
 ```python
+import numpy as np
+
 from aimz import ImpactModel
 
 
@@ -78,8 +80,8 @@ dt = im.predict(X, trt=trt)
 
 # Estimate the effect of treating every unit versus none
 effect = im.estimate_effect(
-    args_baseline={"X": X, "trt": 0.0},
-    args_intervention={"X": X, "trt": 1.0},
+    args_baseline={"X": X, "trt": np.zeros_like(trt)},
+    args_intervention={"X": X, "trt": np.ones_like(trt)},
 )
 ```
 

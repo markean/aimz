@@ -250,10 +250,10 @@ class ImpactModel(BaseModel):
         self._fn_vi_update: Callable | None = None
         self._fn_vi_run: Callable | None = None
         # Outcomes of a call's abstract traces, by its shapes and constants: the return
-        # sites it cannot split, whether the kernel failed on one row fewer, and the
-        # posterior sites whose size follows the rows. Also marks the calls that failed
-        # the trace of `_call_spec`, or passed `log_likelihood`'s check of keyword
-        # arrays as long as a device's rows.
+        # sites and shared drawn sites it cannot split, whether the kernel failed on
+        # fewer rows, and the posterior sites whose size follows the rows. Also marks
+        # the calls that failed the trace of `_call_spec`, or passed `log_likelihood`'s
+        # check of keyword arrays as long as a device's rows.
         self._plan_cache: dict[
             tuple,
             tuple[frozenset[str], bool, dict[str, tuple[int, ...]]],
@@ -729,8 +729,8 @@ class ImpactModel(BaseModel):
                 deterministic sites.
             return_datatree: Whether to return an :external:class:`~xarray.DataTree`
                 instead of a :class:`dict`.
-            **kwargs: Additional arguments passed to the model; arrays are traced and
-                the rest static.
+            **kwargs: Additional arguments passed to the model; must hold arrays or
+                hashable values.
 
         Returns:
             Prior predictive samples. A tree also holds the posterior samples, if
@@ -2189,8 +2189,8 @@ class ImpactModel(BaseModel):
                 deterministic sites.
             return_datatree: Whether to return an :external:class:`~xarray.DataTree`
                 instead of a :class:`dict`.
-            **kwargs: Additional arguments passed to the model; arrays are traced and
-                the rest static.
+            **kwargs: Additional arguments passed to the model; must hold arrays or
+                hashable values.
 
         Returns:
             Posterior predictive samples. A tree also holds the posterior samples, if
@@ -2393,11 +2393,10 @@ class ImpactModel(BaseModel):
                 :class:`~aimz.utils.data.ArrayLoader`, or, once traced, data loader
                 batches that split a kernel computing across observations.
             PerformanceWarning: If ``shard_axis="obs"`` cannot split an array input
-                (as for cross-observation sites, return sites without an observation
-                axis, sites without one that the posterior lacks, observation-sized
-                posterior sites, or per-observation ``condition`` values; rerunning
-                under ``shard_axis="draw"``),
-                ``batch_size`` (or a multi-batch
+                (as for cross-observation sites, global return sites or drawn global
+                sites missing from the posterior, observation-sized posterior sites,
+                or per-observation ``condition`` values; rerunning under
+                ``shard_axis="draw"``), ``batch_size`` (or a multi-batch
                 :class:`~aimz.utils.data.ArrayLoader`) is not divisible by the device
                 count under ``shard_axis="obs"``, or ``store="memory"`` exceeds
                 available host memory.
@@ -2543,7 +2542,10 @@ class ImpactModel(BaseModel):
         ``rng_key``, sharding, and batching to both calls: unpaired draws make the
         effect's intervals too wide. Outputs of
         :meth:`~aimz.ImpactModel.sample_prior_predictive` give the effect under the
-        prior, also for an unfitted model.
+        prior, also for an unfitted model. Scenarios computed from ``args_baseline``
+        or ``args_intervention`` run :meth:`~aimz.ImpactModel.predict` (or
+        :meth:`~aimz.ImpactModel.predict_on_batch` when ``on_batch=True``) and may
+        raise any error or emit any warning documented there.
 
         Args:
             output_baseline: Precomputed output of the baseline scenario.

@@ -1,7 +1,7 @@
 Data Loaders
 ============
 
-The streaming methods (:meth:`~aimz.ImpactModel.predict`, :meth:`~aimz.ImpactModel.sample_posterior_predictive`, :meth:`~aimz.ImpactModel.sample_prior_predictive`, and :meth:`~aimz.ImpactModel.log_likelihood`) accept their input either as arrays or as a *data loader*: any finite iterable that yields one batch at a time.
+:meth:`~aimz.ImpactModel.fit` and the streaming methods (:meth:`~aimz.ImpactModel.predict`, :meth:`~aimz.ImpactModel.sample_posterior_predictive`, :meth:`~aimz.ImpactModel.sample_prior_predictive`, and :meth:`~aimz.ImpactModel.log_likelihood`) accept their input either as arrays or as a *data loader*: any finite iterable that yields one batch at a time.
 This guide describes the batch contract a data loader must satisfy, the built-in :class:`~aimz.utils.data.ArrayDataset` and :class:`~aimz.utils.data.ArrayLoader`, how loaders integrate with the high-level methods, and how to use an external loader such as a PyTorch ``DataLoader`` for inference or in a custom training loop.
 
 
@@ -11,7 +11,7 @@ A data loader is any finite iterable (a list, a generator, or an object defining
 Each batch must satisfy the following:
 
 * It contains the input field, named after :attr:`~aimz.ImpactModel.param_input` (``"X"`` by default).
-* For :meth:`~aimz.ImpactModel.log_likelihood`, it also contains the output field, named after :attr:`~aimz.ImpactModel.param_output` (``"y"`` by default).
+* For :meth:`~aimz.ImpactModel.fit` and :meth:`~aimz.ImpactModel.log_likelihood`, it also contains the output field, named after :attr:`~aimz.ImpactModel.param_output` (``"y"`` by default).
 * Any additional per-observation array argument of the kernel is supplied as a field named after that parameter.
   Keyword arguments passed alongside the loader are constants of the call, passed whole to every batch (see :ref:`streaming-keyword-arguments`), and must not repeat a field's name.
 * Every field has the batch's observations on its leading axis, and all fields share that axis size.
@@ -93,7 +93,7 @@ Without shuffling, a NumPy batch is a view of the data, so writing into it chang
 .. note::
     :class:`~aimz.utils.data.ArrayDataset` and :class:`~aimz.utils.data.ArrayLoader` are lightweight utilities for working with NumPy and JAX arrays.
     They are intentionally minimal and primarily used internally to enable batching and optional shuffling.
-    The user can use them directly, but they are not meant to be a comprehensive data pipeline abstraction.
+    You can use them directly, but they are not meant to be a comprehensive data pipeline abstraction.
     For data larger than memory, pass a memory-mapped array (see :ref:`memory-mapped-inputs`), or write a generator that streams batches from disk or cloud storage and pass it directly (see :ref:`external-loaders`).
 
 
@@ -130,7 +130,7 @@ Integration with High-Level Methods
 -----------------------------------
 The streaming methods and :meth:`~aimz.ImpactModel.fit` accept raw arrays (``X``, ``y``, etc.), an :class:`~aimz.utils.data.ArrayLoader`, or any data loader satisfying the contract above.
 Passing a loader gives finer control over batch size, ordering, shuffling, and storage backend (see above).
-If the user passes raw arrays instead, aimz builds a temporary loader internally.
+If you pass raw arrays instead, aimz builds a temporary loader internally.
 With ``batch_size=None``, :meth:`~aimz.ImpactModel.fit` uses the whole dataset as a single batch in each epoch, while the streaming methods choose a batch size automatically.
 
 .. code-block:: python
@@ -179,7 +179,7 @@ For fine-grained control (e.g., custom scheduling, gradient accumulation, or ear
 
 :meth:`~aimz.ImpactModel.train_on_batch` takes the input and output as ``X`` and ``y``, so ``im.train_on_batch(**batch)`` works with the default parameter names.
 With custom :attr:`~aimz.ImpactModel.param_input` and :attr:`~aimz.ImpactModel.param_output`, pass those fields positionally, for example ``im.train_on_batch(batch.pop("x"), batch.pop("obs"), **batch)``.
-Each call sees only its batch, so it gives none of the warnings :meth:`~aimz.ImpactModel.fit` gives about minibatches of an array or an :class:`~aimz.utils.data.ArrayLoader`, such as the one for an output not scaled to the whole data.
+Each call sees only its batch, so it omits the minibatch warnings of :meth:`~aimz.ImpactModel.fit` for an array or an :class:`~aimz.utils.data.ArrayLoader`, such as the one for an output not scaled to the whole data.
 
 
 .. _external-loaders:

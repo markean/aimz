@@ -152,7 +152,7 @@ Inside the kernel, the ``treatment`` argument is concatenated with the 12 featur
             sample("y", dist.Bernoulli(logits=logits), obs=y)
 
 The network takes the 12 features concatenated with ``treatment`` as its 13th column and outputs logits for ``Bernoulli(logits=...)``.
-During counterfactual prediction, passing ``0`` or ``1`` for the ``treatment`` keyword argument produces predictions under the alternative treatment scenario.
+During counterfactual prediction, passing an all-zero or all-one array with one entry per observation for the ``treatment`` keyword argument produces predictions under the alternative treatment scenario.
 
 The ``plate("obs", size=n_obs, subsample_size=len(X))`` construct declares that the current batch is a subsample of ``n_obs`` total observations.
 During minibatch training, :meth:`~aimz.ImpactModel.fit` passes minibatches to the model, so ``len(X)`` equals the current batch size and the plate scales each batch's log-likelihood to the full dataset.
