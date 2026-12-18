@@ -36,7 +36,7 @@ wheels = [
 
 [[package]]
 name = "aimz"
-version = "0.18.1"
+version = "0.19.0"
 source = { editable = "." }
 dependencies = [
     { name = "dask" },
@@ -83,14 +83,14 @@ requires-dist = [
     { name = "arviz-base", marker = "extra == 'docs'", specifier = ">=1" },
     { name = "arviz-plots", marker = "extra == 'docs'", specifier = ">=1" },
     { name = "arviz-stats", marker = "extra == 'docs'", specifier = ">=1" },
-    { name = "dask", specifier = ">=2026.1" },
+    { name = "dask", specifier = ">=2026.7" },
     { name = "flax", marker = "extra == 'docs'", specifier = ">=0.12" },
-    { name = "jax", specifier = ">=0.10" },
-    { name = "jax", extras = ["cuda13"], marker = "extra == 'gpu'", specifier = ">=0.10" },
+    { name = "jax", specifier = ">=0.11" },
+    { name = "jax", extras = ["cuda13"], marker = "extra == 'gpu'", specifier = ">=0.11" },
     { name = "jupyter-sphinx", marker = "extra == 'docs'", specifier = ">=0.5" },
-    { name = "mlflow", marker = "extra == 'dev'", specifier = ">=3.10" },
-    { name = "mlflow", marker = "extra == 'docs'", specifier = ">=3.10" },
-    { name = "mlflow", marker = "extra == 'mlflow'", specifier = ">=3.10" },
+    { name = "mlflow", marker = "extra == 'dev'", specifier = ">=3.15" },
+    { name = "mlflow", marker = "extra == 'docs'", specifier = ">=3.15" },
+    { name = "mlflow", marker = "extra == 'mlflow'", specifier = ">=3.15" },
     { name = "myst-parser", marker = "extra == 'docs'", specifier = ">=5" },
     { name = "numpyro", specifier = ">=0.22" },
     { name = "pre-commit", marker = "extra == 'dev'", specifier = ">=4.6" },
@@ -104,8 +104,8 @@ requires-dist = [
     { name = "sphinx-design", marker = "extra == 'docs'", specifier = ">=0.7" },
     { name = "sphinx-llm", marker = "extra == 'docs'", specifier = ">=1.1" },
     { name = "ty", marker = "extra == 'dev'", specifier = ">=0.0.84" },
-    { name = "xarray", specifier = ">=2026.1" },
-    { name = "zarr", specifier = ">=3.2" },
+    { name = "xarray", specifier = ">=2026.7" },
+    { name = "zarr", specifier = ">=3.3" },
 ]
 provides-extras = ["dev", "gpu", "mlflow", "docs"]
 
