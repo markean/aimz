@@ -207,7 +207,7 @@ def _zarr_to_datatree(artifact_path: Path) -> xr.DataTree:
     with zarr_config.set({"array.read_missing_chunks": False}):
         ds = open_zarr(artifact_path, consolidated=False)
     num_chains = ds.attrs.pop("num_chains", 1)
-    ds = ds[sorted(ds.data_vars)]
+    ds = ds[sorted(ds.data_vars, key=str)]
     # An empty result (no return sites) has no draw axis to split into chains
     ds = (
         ds.coarsen(draw=ds.sizes["draw"] // num_chains).construct(

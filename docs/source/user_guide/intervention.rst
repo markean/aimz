@@ -82,6 +82,7 @@ The returned :class:`~xarray.DataTree` contains the differences in the shared pr
 One baseline and one intervention scenario must be provided, either eagerly (``output_baseline`` / ``output_intervention``) or lazily through argument dictionaries (``args_baseline`` / ``args_intervention``).
 Mixing is allowed; for example, a precomputed baseline can be supplied with ``output_baseline`` while the intervention is generated lazily with ``args_intervention`` (or the reverse).
 Use the same predictive group, variable sets, and shapes for both scenarios so their draws can be compared.
+Scenarios with no predictive group or no site in common raise a ``ValueError``.
 Scenarios drawn by the same method with the same ``rng_key`` are paired: they use the same random numbers, so their draws differ only through the intervention.
 Pass the data of an observed site in both scenarios or in neither.
 A site that only one of them draws shifts the random numbers of every site after it, so the output, and under the prior every later latent site, is unpaired without a warning.
