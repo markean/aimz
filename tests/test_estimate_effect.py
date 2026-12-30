@@ -178,8 +178,9 @@ def test_estimate_effect_lazy_args_share_rng_key(
 def test_estimate_effect_scenario_compatibility(
     synthetic_data: tuple[Array, Array],
     im_lm_svi_fitted: ImpactModel,
+    tmp_path: Path,
 ) -> None:
-    """Scenarios must share a predictive group; differing sizes or names warn."""
+    """Scenarios must share a group and a site; differing sizes or names warn."""
     X, y = synthetic_data
     im = im_lm_svi_fitted
     rng_key = random.key(0)
@@ -262,6 +263,16 @@ def test_estimate_effect_scenario_compatibility(
         assert "obs" in mu.coords
         assert (w == 0).all()
         assert (mu == 0).all()
+
+    # Scenarios that return no site in common raise, and their stores are removed
+    out = tmp_path / "out"
+    options = {"X": X, "output_dir": out, "progress": False}
+    with pytest.raises(ValueError, match="share no site"):
+        im.estimate_effect(
+            args_baseline={**options, "return_sites": "mu"},
+            args_intervention={**options, "return_sites": "y"},
+        )
+    assert not any(out.iterdir())
 
 
 def test_estimate_effect_warns_on_stale_baseline(

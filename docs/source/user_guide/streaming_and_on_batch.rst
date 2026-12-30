@@ -297,7 +297,7 @@ To reconstruct the same :external:class:`xarray.DataTree` from the files alone, 
     # Sort the sites by name, split the stacked draws into `chain` and `draw` by the stored chain count, and add coordinates, as aimz does on read
     ds = xr.open_zarr(store, consolidated=False)
     num_chains = ds.attrs.pop("num_chains", 1)
-    ds = ds[sorted(ds.data_vars)]
+    ds = ds[sorted(ds.data_vars, key=str)]
     ds = (
         ds.coarsen(draw=ds.sizes["draw"] // num_chains).construct(
             draw=("chain", "draw"),

@@ -21,6 +21,9 @@ import sys
 from importlib import metadata
 from pathlib import Path
 
+from docutils.nodes import abbreviation
+from sphinx.application import Sphinx
+
 import aimz
 
 # Configuration file for the Sphinx documentation builder.
@@ -149,12 +152,21 @@ llms_txt_description = (
 )
 llms_txt_full_build = True
 llms_txt_build_parallel = False
+llms_txt_preserve_unknown_nodes = False
 # Nodes the Markdown builder has no rendering for; their text is omitted either way
 llms_txt_suppress_unknown_node_warnings = [
-    "abbreviation",
     "caption",
     "JupyterWidgetStateNode",
     "JupyterWidgetViewNode",
     "PassthroughTextElement",
     "meta",
 ]
+
+
+def setup(app: Sphinx) -> None:
+    """Keep the keyword-only ``*`` of signatures in the Markdown output."""
+    app.add_node(
+        abbreviation,
+        override=True,
+        **{"llms-markdown": (lambda *_: None, lambda *_: None)},
+    )

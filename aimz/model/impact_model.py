@@ -2576,7 +2576,7 @@ class ImpactModel(BaseModel):
                 ``intervention`` or ``condition`` in its arguments names a site that is
                 not a sample site of the kernel, a posterior site not intervened on
                 does not fit the observations a scenario evaluates, or the scenarios
-                share no predictive group.
+                share no predictive group or no site in it.
 
         Warns:
             OutputWarning: If the scenarios differ in dimension sizes, coordinate
@@ -2676,7 +2676,16 @@ class ImpactModel(BaseModel):
             else _predict(**{**cast("dict", args_intervention), **overrides})
         )
 
-        group = _validate_group(dt_baseline, dt_intervention=dt_intervention)
+        try:
+            group = _validate_group(dt_baseline, dt_intervention=dt_intervention)
+        except BaseException:
+            for output, tree in (
+                (output_baseline, dt_baseline),
+                (output_intervention, dt_intervention),
+            ):
+                if output is None and "artifact_path" in tree.attrs:
+                    rmtree(tree.attrs["artifact_path"], ignore_errors=True)
+            raise
         # A scenario whose sites `obs` cannot split reruns under `draw`. The other, if
         # computed here with the same key and an array input, follows it to keep the
         # draws paired, and its first output is removed.

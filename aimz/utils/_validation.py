@@ -74,7 +74,8 @@ def _validate_group(dt_baseline: xr.DataTree, dt_intervention: xr.DataTree) -> s
     ``prior_predictive`` in ``dt_baseline``.
 
     Raises:
-        ValueError: If the group is missing from either tree.
+        ValueError: If the group is missing from either tree, or the trees share no
+            site in it.
 
     Warns:
         OutputWarning: If the scenarios differ in the group's dimension sizes or
@@ -100,6 +101,17 @@ def _validate_group(dt_baseline: xr.DataTree, dt_intervention: xr.DataTree) -> s
         msg = (
             f"Group {group!r} not found in `dt_intervention`. Available "
             f"groups: {', '.join(map(repr, dt_intervention.children))}"
+        )
+        raise ValueError(msg)
+
+    sites_baseline = dt_baseline[group].data_vars.keys()
+    sites_intervention = dt_intervention[group].data_vars.keys()
+    if not sites_baseline & sites_intervention:
+        msg = (
+            f"Baseline and intervention share no site in group {group!r}: the "
+            f"baseline has {sorted(map(str, sites_baseline))} and the intervention "
+            f"has {sorted(map(str, sites_intervention))}. Check the `return_sites` "
+            "of both scenarios."
         )
         raise ValueError(msg)
 
