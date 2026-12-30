@@ -466,6 +466,15 @@ def test_predict_blocked_intervention() -> None:
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         im.predict_on_batch(X, intervention={"z": 0.0})
+    # A data loader on an untraced model rejects a misspelled site
+    im = ImpactModel(centered, rng_key=random.key(0), inference=make_svi(centered))
+    im.set_posterior_sample({"z": np.zeros(5), "m": np.zeros(5)})
+    with pytest.raises(ValueError, match="not among the kernel's sample sites: 'mm'"):
+        im.predict(
+            ArrayLoader(ArrayDataset(X=X), batch_size=10),
+            intervention={"mm": 0.0},
+            progress=False,
+        )
 
 
 def test_predict_condition(monkeypatch: pytest.MonkeyPatch) -> None:

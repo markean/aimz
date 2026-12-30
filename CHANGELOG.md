@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - {meth}`~aimz.ImpactModel.estimate_effect` now raises a `ValueError` when its two scenarios have no site in common, instead of returning an empty effect, and removes the stores of the scenarios it computed when they cannot be compared ([#641](https://github.com/markean/aimz/issues/641)).
+- {meth}`~aimz.ImpactModel.predict` with a data loader now raises a `ValueError` when `intervention` names a site the kernel does not sample, instead of ignoring the name when no earlier call has traced the kernel ([#643](https://github.com/markean/aimz/issues/643)).
 
 ## [v0.19.0](https://github.com/markean/aimz/releases/tag/v0.19.0) - 2026-12-18
 

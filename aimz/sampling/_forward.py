@@ -60,6 +60,9 @@ def _sample_forward(
 
     Returns:
         The traced values of each return site, with the draws on the leading axis.
+
+    Raises:
+        ValueError: If ``intervention`` names a site that is not a sample site.
     """
     if params:
         model = substitute(model, data=params)
@@ -109,6 +112,16 @@ def _sample_forward(
         )
         with _TRACE_LOCK:
             model_trace = trace(pinned_model).get_trace(**(model_kwargs or {}))
+
+        # A data loader on an untraced model reaches here with its names unchecked
+        sample_sites = [k for k, v in model_trace.items() if v["type"] == "sample"]
+        if unknown := [k for k in intervention or {} if k not in sample_sites]:
+            msg = (
+                "Intervention site(s) not among the kernel's sample sites: "
+                f"{', '.join(map(repr, unknown))}. Sample sites: "
+                f"{', '.join(map(repr, sample_sites))}."
+            )
+            raise ValueError(msg)
 
         if return_sites is None:
             sites = {
