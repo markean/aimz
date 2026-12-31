@@ -85,7 +85,8 @@ Can I use aimz with any `NumPyro`_ model?
 No.
 Most conventional models with global latents and a plate-based structure work out of the box.
 Every traced site must have a **fixed shape across draws** within a call, so a site's shape cannot depend on a sampled value or on a count read from a traced array.
-If a latent site's size depends on a count in the training data, such as the number of groups, pass that count as a static keyword argument (for example, a Python integer) with its fitted value; deriving it from new data with a different count makes prediction raise the ``ValueError`` described below.
+If a latent site's size depends on a count in the training data, such as the number of groups, pass that count as a static keyword argument (for example, a Python integer) with its fitted value.
+Deriving it from new data with a different count makes prediction raise the ``ValueError`` described below.
 
 In addition, the default observation-sharded execution (``shard_axis="obs"``) splits observations across batches and devices, which requires every latent posterior site to be **replicable** (its shape cannot depend on the number of observations).
 A **local latent variable**—an unobserved :external:func:`~numpyro.primitives.sample` call inside an observation :external:class:`~numpyro.primitives.plate`—produces a posterior whose shape grows with the observation count (for example, ``(num_samples, n_obs)`` or ``(num_samples, n_obs, k)``), so it cannot be replicated across observation shards.
@@ -123,7 +124,8 @@ aimz accepts NumPy or JAX arrays of any shape with at least one dimension; the l
 This covers tabular inputs (``(n, d)``), 1D inputs (``(n,)``), and higher-rank inputs such as sequences (``(n, seq_len, d)``) or images (``(n, h, w, c)``).
 Additional named arrays whose leading axis matches the input are treated as per-observation data, and other arrays, such as a vector of prior scales, are passed whole (see :ref:`streaming-keyword-arguments`).
 The output variable has the same flexibility: it can be 1D for scalar targets, 2D for multi-output regression, or higher-rank as the model requires, provided its leading axis matches the input.
-Ragged or nested structures are not currently supported as the input or the output; a keyword argument that holds one is passed whole, except a list or tuple with one entry per observation, which is batched with the input when NumPy can stack it into an array and otherwise raises a ``ValueError``.
+Ragged or nested structures are not currently supported as the input or the output.
+A keyword argument holding one is passed whole, except a list or tuple with one entry per observation, which is batched with the input when NumPy can stack it into an array and otherwise raises a ``ValueError``.
 If native support for a specific structure is important for your use case, opening an issue helps prioritize it, and contributions are welcome.
 
 
@@ -134,7 +136,8 @@ Can my kernel compute across observations?
 Only when the observation axis stays whole and in order.
 aimz treats the leading axis as the observation axis and assumes observations are conditionally independent given the model parameters.
 :meth:`~aimz.ImpactModel.fit` shuffles minibatches by default whenever ``batch_size`` splits the data, and the streaming methods batch the input and split each batch across devices under ``shard_axis="obs"``.
-A kernel that computes across observations with array operations—such as a cumulative sum, a lag, a moving average, a mean that another site reads, or a position from ``jnp.arange(X.shape[0])``—then silently sees partial or reordered data, potentially succeeding on a small input on one device and producing wrong numbers on larger inputs or multiple devices.
+A kernel that computes across observations with array operations—such as a cumulative sum, a lag, a moving average, a mean that another site reads, or a position from ``jnp.arange(X.shape[0])``—then silently sees partial or reordered data.
+It can appear to work on a small input on one device yet produce wrong numbers on larger inputs or multiple devices.
 
 aimz detects cross-observation dependence only when the kernel trace reveals it:
 
@@ -232,9 +235,9 @@ To fully reproduce results, log the initial seed along with other artifacts.
 
 .. _faq-dimension-names:
 
-Why do some methods return :class:`~xarray.DataTree`?
------------------------------------------------------
-A :class:`~xarray.DataTree` organizes heterogeneous groups (``posterior``, ``posterior_predictive``, ``predictions``) with labeled dimensions and coordinates for I/O, slicing, downstream analysis, and `ArviZ`_ integration.
+Why do some methods return :external:class:`~xarray.DataTree`?
+--------------------------------------------------------------
+A :external:class:`~xarray.DataTree` organizes heterogeneous groups (``posterior``, ``prior_predictive``, ``posterior_predictive``, ``predictions``, ``log_likelihood``) with labeled dimensions and coordinates for I/O, slicing, downstream analysis, and `ArviZ`_ integration.
 Trees from the streaming methods are lazy, whereas ArviZ functions operate on in-memory arrays, so call :external:meth:`~xarray.DataTree.load` on the tree (or on a reduced summary when the full tree does not fit in memory) first.
 To get a plain dictionary instead, pass ``return_datatree=False`` to on-batch methods such as :meth:`~aimz.ImpactModel.predict_on_batch` or to :meth:`~aimz.ImpactModel.sample`.
 
@@ -245,21 +248,22 @@ Site dimensions after ``chain`` and ``draw`` are named from a kernel trace as fo
 * **Name conflicts:** Invalid or conflicting names—a plate named ``chain`` or ``draw``, a dimension sharing a site's name, more ``event_dims`` than available axes, or one dimension name with two different lengths in the same group—fall back to ``<site>_dim_<i>`` with an :class:`~aimz.OutputWarning`.
   If a default ``<site>_dim_<i>`` name itself collides with another site in the group, it skips to the next free index with an :class:`~aimz.OutputWarning`.
 * **Control flow:** Sample sites inside :external:func:`~numpyro.contrib.control_flow.scan` always use default dimension names (ignoring ``infer={"event_dims": ...}`` with an :class:`~aimz.OutputWarning`).
-  When a kernel has a sample site inside ``scan``, deterministic sites inside ``scan`` or :external:func:`~numpyro.contrib.control_flow.cond` also keep default names; when ``scan`` records deterministic sites only, enclosing plate names shift onto the leading time axis if the step count matches every enclosing plate size, and otherwise fall back to defaults.
+  When a kernel has a sample site inside ``scan``, deterministic sites inside ``scan`` or :external:func:`~numpyro.contrib.control_flow.cond` also keep default names.
+  When ``scan`` records deterministic sites only, enclosing plate names shift onto the leading time axis if the step count matches every enclosing plate size, and otherwise fall back to defaults.
 * **When plate names are traced:** Fitting, prior predictive sampling, and each array-input predictive call with a new combination of argument names and static values trace the kernel to record plate names.
   On a fresh model populated via :meth:`~aimz.ImpactModel.set_posterior_sample`, only data-loader calls made before any array-input trace fall back to default dimension names.
 
 
 Why do I not see a ``posterior`` group in the output?
 -----------------------------------------------------
-It appears in the returned :class:`~xarray.DataTree` only if posterior samples are available (fitted or injected).
+It appears in the returned :external:class:`~xarray.DataTree` only if posterior samples are available (fitted or injected).
 
 
 Where is the persistent output written?
 ---------------------------------------
-Currently, persistent-store outputs (the streaming methods' default) are written under the directory passed via ``output_dir``.
+Persistent-store outputs (the streaming methods' default) are written under the directory passed via ``output_dir``.
 If ``output_dir=None``, a temporary directory is created (accessible via :attr:`~aimz.ImpactModel.temp_dir`) and removed when the model is cleaned up (either explicitly with :meth:`~aimz.ImpactModel.cleanup` or when the instance is garbage collected).
-The returned :class:`~xarray.DataTree` records the call's artifact path in an ``artifact_path`` attribute on both the root tree and the group node; its parent is the ``output_dir`` (or temporary root) it was written under.
+The returned :external:class:`~xarray.DataTree` records the call's artifact path in an ``artifact_path`` attribute on both the root tree and the group node; its parent is the ``output_dir`` (or temporary root) it was written under.
 Calls made with ``store="memory"`` write nothing and return a Dask-backed tree whose chunks live in host memory, with no ``artifact_path`` attribute, and leave :attr:`~aimz.ImpactModel.temp_dir` untouched.
 
 

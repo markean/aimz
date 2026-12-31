@@ -126,7 +126,7 @@ A change carries no effect when its path to the output is blocked:
 
 ## Mistakes that return a number
 
-None of these raises an error or a warning.
+None of these raises an error or an aimz warning.
 
 | Mistake | What happens | Do instead |
 |---|---|---|
@@ -135,7 +135,7 @@ None of these raises an error or a warning.
 | Refitting with a keyword argument that adds a latent site, such as a switch that turns on an intercept | Under `SVI` the state has no guide parameters for the site, so the posterior lacks it and prediction draws it from its prior; only NumPyro's "Found vars in model but not guide" warning hints at it. | Create a new `ImpactModel` with a new `SVI` object and guide; an autoguide keeps the sites of its first call. |
 | Fitting `SVI` with `AutoLaplaceApproximation` | aimz draws the posterior by calling the guide, so every draw is the MAP point and intervals carry no latent uncertainty. | Pass `guide.sample_posterior(key, im.vi_result.params, sample_shape=(num_samples,))` to `set_posterior_sample`. |
 | Computing across observations in the kernel, as a cumulative sum, a lag, a mean that another site reads, or a position from `jnp.arange(X.shape[0])` | Wrong numbers once the observations are shuffled or split, depending on the input size, `batch_size`, and the number of devices. | Give each observation what it needs as its own input, or keep the observations whole and in order: `fit_on_batch`, the `*_on_batch` methods, `shard_axis="draw"`. |
-| Forecasting with a kernel whose recursion reads the output | The recursion runs free at prediction, since the output cannot be passed; intervening on it does not condition either. | Pass the observed history as `condition={"y": y_observed}` to `predict` or `predict_on_batch`; inside `scan`, a history shorter than `X` conditions the leading steps and forecasts the rest. |
+| Forecasting with a kernel whose recursion reads the output | The recursion runs free at prediction, since the output cannot be passed (intervening on it does not condition the recursion either). | Pass the observed history as `condition={"y": y_observed}` to `predict` or `predict_on_batch`; inside `scan`, a history shorter than `X` conditions the leading steps and forecasts the rest. |
 | Reading an enumerated discrete site, such as a mixture assignment, as each observation's class or imputed value, even with the output conditioned | The site comes from its prior given each draw, as from NumPyro's `Predictive` without `infer_discrete`. | Pass its draws from `Predictive(..., infer_discrete=True)` to `set_posterior_sample` with the other posterior sites. |
 | Intervening on a sample site inside a `scan` body | A zero effect: NumPyro's `do` does not reach the site, so no draw changes. | Pass the treatment as a keyword argument and add it to the output through deterministic computations in the body. |
 | Passing `build_scenario` a fractional value or scale for an integer or boolean input | The value is cast to the input's type: integers truncate toward zero, and booleans take any non-zero value as true. `0.9 * v` turns a count of 1 into 0; `1.05 * v` on counts below 20, or `0.5 * v` on a boolean, returns the baseline and an effect of exactly zero. | Pass the input as floating point in the argument dictionaries. |

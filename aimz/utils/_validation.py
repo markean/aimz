@@ -46,7 +46,7 @@ if TYPE_CHECKING:
 
 
 def _is_arraylike(x: object) -> bool:
-    """Returns whether the input is array-like."""
+    """Return whether the input is array-like."""
     if isinstance(x, (str, bytes, bytearray, Mapping)):
         return False
 

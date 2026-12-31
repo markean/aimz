@@ -1,7 +1,7 @@
 Output Directory Cleanup
 ========================
 
-The streaming methods of :class:`~aimz.ImpactModel` persist results (e.g., posterior predictive samples, predictions) to disk by default (``store="persistent"``) to support large datasets and memory efficiency.
+The streaming methods of :class:`~aimz.ImpactModel` persist results (e.g., posterior predictive samples, predictions) to disk by default (``store="persistent"``) to handle large datasets with bounded memory.
 Each of these methods accepts an ``output_dir`` parameter (see :doc:`streaming_and_on_batch` for their broader I/O behavior).
 This page focuses on managing the temporary directory created when you do not supply ``output_dir`` and on the :meth:`~aimz.ImpactModel.cleanup` method, as well as the :meth:`~aimz.ImpactModel.cleanup_models` class method, which removes temporary directories for all live model instances.
 
