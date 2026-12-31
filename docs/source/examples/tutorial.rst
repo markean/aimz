@@ -70,7 +70,7 @@ Fitting the Model
 -----------------
 
 :class:`~aimz.ImpactModel` wraps the kernel with a random key and an inference method, here the No-U-Turn sampler.
-:meth:`~aimz.ImpactModel.fit_on_batch` fits the model to the whole data set at once and stores the posterior draws.
+:meth:`~aimz.ImpactModel.fit_on_batch` fits the model to the whole dataset at once and stores the posterior draws.
 
 .. jupyter-execute::
     :hide-output:
@@ -98,7 +98,7 @@ Both scenarios are drawn with the same random key, so their draws differ only th
         args_intervention={"X": X, "trt": np.ones(n_obs)},
     )
 
-The result is a :class:`~xarray.DataTree`.
+The result is a :external:class:`~xarray.DataTree`.
 Its ``posterior_predictive`` group holds the effect on ``mu`` and ``y`` for every draw and unit, and its ``posterior`` group holds the posterior draws.
 
 .. jupyter-execute::
@@ -139,4 +139,4 @@ Next Steps
 - :doc:`../user_guide/estimands` summarizes unit-level effects into average effects for the treated or a subgroup, and into a relative effect.
 - :doc:`../user_guide/streaming_and_on_batch` compares the streaming methods with their ``*_on_batch`` counterparts, including :meth:`~aimz.ImpactModel.fit` for training on minibatches.
 - :doc:`../user_guide/sharding` explains how the streaming methods split the work across devices.
-- :doc:`The other examples <index>` apply the workflow to real data sets.
+- :doc:`The other examples <index>` apply the workflow to real datasets.

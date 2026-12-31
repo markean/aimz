@@ -1246,8 +1246,8 @@ class ImpactModel(BaseModel):
             y: Output array with observations on the leading axis.
             rng_key: A pseudo-random number generator key, used only to initialize the
                 SVI state when it is not set yet; by default an internal key is split.
-            **kwargs: Additional arguments passed to the model; arrays are traced and
-                the rest static.
+            **kwargs: Additional arguments passed to the model; must hold arrays or
+                hashable values (arrays are traced and the rest static).
 
         Returns:
             The updated SVI state and the loss.
@@ -1361,8 +1361,8 @@ class ImpactModel(BaseModel):
             rng_key: A pseudo-random number generator key, split from an internal key by
                 default.
             progress: Whether to display a progress bar. Ignored for MCMC.
-            **kwargs: Additional arguments passed to the model; with SVI, arrays are
-                traced and the rest static.
+            **kwargs: Additional arguments passed to the model; must hold arrays or
+                hashable values (with SVI, arrays are traced and the rest static).
 
         Returns:
             The fitted model instance.
@@ -1563,23 +1563,23 @@ class ImpactModel(BaseModel):
                 MCMC, :attr:`~aimz.ImpactModel.param_input` or
                 :attr:`~aimz.ImpactModel.param_output` is passed as an argument, or
                 ``y`` is passed with a data loader ``X``.
-            ValueError: If ``X`` or ``y`` is 0-D, ``X`` is empty, ``y`` is missing for
-                an array ``X`` or does not share its leading-axis size, or a data
-                loader lacks the input or output field or yields no batches in an
-                epoch.
+            ValueError: If ``batch_size`` is invalid, ``X`` or ``y`` is 0-D, ``X`` is
+                empty, ``y`` is missing for an array ``X`` or does not share its
+                leading-axis size, or a data loader lacks the input or output field or
+                yields no batches in an epoch.
 
         Warns:
-            FitWarning: If the losses contain NaN or Inf, or if batches smaller than
-                the data may train the wrong objective: an output site not scaled to
-                the whole data (as by a plate whose ``size`` is the number of
-                observations) while a site outside its plate, such as a global latent
-                or a ``factor`` term, weighs against it; a site computing across
-                observations that the batches split; or a per-observation latent the
-                guide does not compute from the batch. Only an array input or an
-                :class:`~aimz.utils.data.ArrayLoader` is checked for batches, on its
-                first ``batch_size`` observations. A per-observation scale other than
-                one skips the scale check, and a site drawn as one event over the
-                observations is caught only when the event is as long as the batch.
+            FitWarning: If the losses contain NaN or Inf, or if minibatches smaller
+                than the data may train the wrong objective. Checked cases are an
+                output site not scaled to the whole data (as by a plate sized to the
+                data) while an outside site such as a global latent or ``factor`` term
+                weighs against it; a site computing across observations that batches
+                split; and a per-observation latent the guide does not compute from
+                the batch. Batch checks run only for an array input or an
+                :class:`~aimz.utils.data.ArrayLoader`, on its first ``batch_size``
+                observations. A per-observation scale other than one skips the scale
+                check, and a single-event site over observations is caught only when
+                its event length matches the batch.
             OutputWarning: If a traced plate or ``event_dims`` name cannot apply and
                 falls back to default dimension names.
 
@@ -2171,8 +2171,8 @@ class ImpactModel(BaseModel):
     ) -> xr.DataTree | dict[str, npt.NDArray]:
         """Predict the output from the fitted model in one in-memory batch.
 
-        Suited to small inputs, to posterior samples that cannot stream, and to calls
-        that should write no files.
+        Suited to small inputs, to outputs that cannot stream, and to calls that
+        should write no files.
 
         Args:
             X: Input array with observations on the leading axis.
@@ -2372,10 +2372,10 @@ class ImpactModel(BaseModel):
                 ``shard_axis="draw"`` is used with a data loader ``X``, or
                 ``condition`` is not a mapping.
             ValueError: If ``shard_axis``, ``batch_size``, ``store``, or
-                ``output_dir`` is invalid, ``X`` is 0-D or empty, ``intervention`` or
-                ``condition`` names a site that is not a sample site of the kernel, or
-                a posterior site not intervened on does not fit the observations
-                evaluated.
+                ``output_dir`` is invalid, ``X`` is 0-D or empty, ``intervention`` (or
+                ``condition`` once the kernel is traced) names a site that is not a
+                sample site of the kernel, or a posterior site not intervened on does
+                not fit the observations evaluated.
             NotImplementedError: If the input cannot rerun under ``shard_axis="draw"``
                 (a data loader, or an array larger than a subsampling plate) and a
                 return site lacks a matching observation axis (unless an intervened or
@@ -2541,9 +2541,11 @@ class ImpactModel(BaseModel):
         unless either sets ``rng_key``. For a precomputed output, pass the same
         ``rng_key``, sharding, and batching to both calls: unpaired draws make the
         effect's intervals too wide. Outputs of
-        :meth:`~aimz.ImpactModel.sample_prior_predictive` give the effect under the
-        prior, also for an unfitted model. Scenarios computed from ``args_baseline``
-        or ``args_intervention`` run :meth:`~aimz.ImpactModel.predict` (or
+        :meth:`~aimz.ImpactModel.sample_prior_predictive` or
+        :meth:`~aimz.ImpactModel.sample_prior_predictive_on_batch` give the effect
+        under the prior, also for an unfitted model. Scenarios computed from
+        ``args_baseline`` or ``args_intervention`` run
+        :meth:`~aimz.ImpactModel.predict` (or
         :meth:`~aimz.ImpactModel.predict_on_batch` when ``on_batch=True``) and may
         raise any error or emit any warning documented there.
 
@@ -2567,16 +2569,8 @@ class ImpactModel(BaseModel):
 
         Raises:
             NotFittedError: If the model is not fitted and an output is not given.
-            KernelValidationError: If a traced scenario site name contains ``/``, a
-                sample or deterministic site is named ``chain`` or ``draw``, or the
-                output site is missing or neither a sample nor a deterministic site.
-            TypeError: If a ``condition`` in ``args_baseline`` or
-                ``args_intervention`` is not a mapping.
-            ValueError: If a scenario has neither an output nor arguments, an
-                ``intervention`` or ``condition`` in its arguments names a site that is
-                not a sample site of the kernel, a posterior site not intervened on
-                does not fit the observations a scenario evaluates, or the scenarios
-                share no predictive group or no site in it.
+            ValueError: If a scenario has neither an output nor arguments, or the
+                scenarios share no predictive group or no site in it.
 
         Warns:
             OutputWarning: If the scenarios differ in dimension sizes, coordinate
@@ -2969,15 +2963,13 @@ class ImpactModel(BaseModel):
 
             When multiple scenario entries share a name (for example, a keyword
             argument and a sample site), the name counts as changed wherever any of
-            them differs. For ``extrapolation``, ``pattern``, and ``support``, a
-            single per-observation entry represents that name, chosen by highest
-            precedence in the order ``feature < keyword argument < condition <
-            intervention`` (preferring entries that differ over unchanged ones, with
-            ``extrapolation`` evaluated on the observations where that representative
-            differs). A higher-precedence entry that changes as a whole (such as a
-            scalar ``intervention``) supersedes lower-precedence keyword or site
-            entries (though not a feature), leaving the name without per-observation
-            values if none remain.
+            them differs. For ``extrapolation``, ``pattern``, and ``support``, one
+            per-observation entry represents that name, preferring entries that differ
+            and breaking ties by ``feature < keyword argument < condition <
+            intervention`` (with ``extrapolation`` evaluated where that representative
+            differs). A higher-precedence whole-input change (such as a scalar
+            ``intervention``) supersedes lower-precedence keyword or site entries (not
+            a feature), leaving the name without per-observation values if none remain.
 
         Raises:
             TypeError: If a scenario holds no array under ``X``, as with a data loader.
@@ -3036,7 +3028,10 @@ class ImpactModel(BaseModel):
     ) -> xr.DataTree:
         """Compute the log-likelihood of the output site under the fitted model.
 
-        Other observed sites and ``factor`` terms of the kernel are not scored.
+        Other observed sites and ``factor`` terms of the kernel are not scored. When
+        the model holds posterior samples, they must cover every latent site of the
+        kernel; without posterior samples, latent sites are drawn once from their
+        priors under a fixed seed.
 
         Args:
             X: Input array with observations on the leading axis, or a data loader
@@ -3083,6 +3078,8 @@ class ImpactModel(BaseModel):
                 an array ``X`` or does not share its leading-axis size, a data loader's
                 batches lack the output field, or a posterior site does not fit the
                 observations evaluated.
+            RuntimeError: If the model holds posterior samples that omit a latent site
+                of the kernel.
             NotImplementedError: If, under ``shard_axis="obs"``, the axis-1 size of the
                 output's log-likelihood differs from a device's batch.
 

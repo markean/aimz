@@ -21,7 +21,7 @@
 
 aimz is a Python library for scalable probabilistic impact modeling: estimating how interventions affect outcomes while quantifying uncertainty.
 
-It provides a high-level, object-oriented interface on top of [NumPyro](https://num.pyro.ai/en/stable/) and [JAX](https://jax.readthedocs.io/en/latest/) for building, fitting, and scaling Bayesian models: a user-defined NumPyro model is wrapped as a "kernel" inside a single class, augmented with capabilities for scalable predictive sampling, structured outputs, and experiment tracking.
+It provides a high-level, object-oriented interface on top of [NumPyro](https://num.pyro.ai/en/stable/) and [JAX](https://jax.readthedocs.io/en/latest/) for fitting, sampling, and scaling Bayesian models: it wraps a user-defined NumPyro model as a "kernel" inside a single class and adds scalable predictive sampling, structured outputs, and experiment tracking.
 
 ## Key capabilities
 

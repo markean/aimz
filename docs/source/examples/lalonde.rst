@@ -2,7 +2,7 @@ Effect Estimation with Intervention
 ====================================
 
 This example uses the `Lalonde job training dataset <https://users.nber.org/~rdehejia/nswdata2.html>`_, a classic benchmark for causal inference with observational confounding, to estimate the effect of a job training program on earnings.
-The model encodes treatment as a `NumPyro`_ :func:`~numpyro.primitives.sample` site and uses the ``intervention`` keyword to apply `NumPyro`_'s :external:class:`~numpyro.handlers.do` handler, fixing treatment to specific values and generating counterfactual predictions without rewriting the model.
+The model encodes treatment as a `NumPyro`_ :external:func:`~numpyro.primitives.sample` site and uses the ``intervention`` keyword to apply `NumPyro`_'s :external:class:`~numpyro.handlers.do` handler, fixing treatment to specific values and generating counterfactual predictions without rewriting the model.
 
 The model includes a treatment x covariate interaction, decomposing the overall **average treatment effect** (ATE) into subgroup-specific **conditional average treatment effects** (CATEs) to ask whether the program helped those without a high-school degree more than those with one.
 
@@ -146,8 +146,8 @@ Model: Heterogeneous Treatment Effects
 ---------------------------------------
 
 The model includes a treatment x ``nodegree`` interaction, which allows the treatment effect to differ between those without a high-school degree (``nodegree = 1``) and those with one (``nodegree = 0``).
-We employ a normal likelihood for simplicity, which keeps the treatment effect directly interpretable in dollars.
-The treatment variable ``treat`` is a :func:`~numpyro.primitives.sample` site, observed during fitting (``obs=y_treat``) and intervened on during counterfactual prediction via ``intervention``.
+We employ a normal likelihood for simplicity, which keeps the treatment effect directly interpretable in thousands of dollars.
+The treatment variable ``treat`` is a :external:func:`~numpyro.primitives.sample` site, observed during fitting (``obs=y_treat``) and intervened on during counterfactual prediction via ``intervention``.
 
 .. jupyter-execute::
 
@@ -217,7 +217,7 @@ We fit using MCMC with the No-U-Turn Sampler.
 Estimating Treatment Effects via ``intervention``
 -------------------------------------------------
 
-Because ``treat`` is a :func:`~numpyro.primitives.sample` site rather than a regular function argument, we use the ``intervention`` keyword inside the scenario dicts.
+Because ``treat`` is a :external:func:`~numpyro.primitives.sample` site rather than a regular function argument, we use the ``intervention`` keyword inside the scenario dicts.
 This triggers `NumPyro`_'s :external:class:`~numpyro.handlers.do` handler, which severs the incoming edges to the ``treat`` node, generating counterfactual predictions under fixed treatment values.
 
 .. jupyter-execute::
@@ -250,8 +250,7 @@ A coordinate on ``obs`` labels every observation with its group, so one ``groupb
 
 \
 
-The posterior mean ATE is positive, indicating that the training program increased earnings on average.
-Its interval is wide and includes zero, reflecting the small sample size, high variance of individual earnings, and imbalanced treatment groups.
+The posterior mean ATE is positive, though its interval is wide and includes zero, reflecting the small sample size, high variance of individual earnings, and imbalanced treatment groups.
 
 .. jupyter-execute::
 

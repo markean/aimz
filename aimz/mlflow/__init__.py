@@ -480,7 +480,7 @@ def _load_model(path: str | Path) -> ImpactModel:
 
 
 def _load_pyfunc(path: str) -> _AimzModelWrapper:
-    """Load the pyfunc wrapper; called by :func:`mlflow.pyfunc.load_model`."""
+    """Load the pyfunc wrapper; called by :external:func:`mlflow.pyfunc.load_model`."""
     return _AimzModelWrapper(_load_model(path))
 
 

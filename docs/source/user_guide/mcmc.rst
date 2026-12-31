@@ -5,7 +5,7 @@ MCMC Support
    :description: Fitting with NumPyro MCMC through the same interface, and how the chains appear in the outputs.
 
 While aimz is primarily designed around variational inference and predictive sampling, it also provides support for MCMC methods via the `NumPyro backend <https://num.pyro.ai/en/stable/mcmc.html#numpyro.infer.mcmc.MCMC>`__, using the same aimz interface (e.g., :meth:`~aimz.ImpactModel.fit_on_batch` and :meth:`~aimz.ImpactModel.predict_on_batch`).
-This enables users to apply MCMC to more complex models where variational inference may be less effective and dataset sizes are relatively small.
+This lets you apply MCMC to more complex models where variational inference may be less effective and dataset sizes are relatively small.
 
 .. jupyter-execute::
     :hide-output:
@@ -27,7 +27,7 @@ This enables users to apply MCMC to more complex models where variational infere
 Model and Data
 --------------
 
-We set up a linear regression model and create synthetic data for both features and targets as an example.
+This example sets up a linear regression model with synthetic features and targets.
 
 .. jupyter-execute::
 
@@ -58,8 +58,8 @@ Calling :meth:`~aimz.ImpactModel.fit_on_batch` runs the sampler via :external:me
 aimz moves the sampler's draws to host memory, so ``im.inference.get_samples()`` returns NumPy arrays.
 :meth:`~aimz.ImpactModel.fit_on_batch` and :meth:`~aimz.ImpactModel.sample` pass the data to :external:meth:`~numpyro.infer.mcmc.MCMC.run` as keyword arguments of the kernel, converting NumPy arrays to new JAX arrays on every call and passing JAX arrays as given.
 
-Calling :meth:`~aimz.ImpactModel.fit` or :meth:`~aimz.ImpactModel.train_on_batch` with :external:class:`~numpyro.infer.mcmc.MCMC` raises a :exc:`TypeError`, since both take SVI steps.
-The :attr:`~aimz.ImpactModel.posterior` property holds the samples combined across chains (``num_chains``), whereas returned output trees preserve the ``chain`` dimension so chain-aware diagnostics such as R-hat work on them directly.
+Calling :meth:`~aimz.ImpactModel.fit` or :meth:`~aimz.ImpactModel.train_on_batch` with :external:class:`~numpyro.infer.mcmc.MCMC` raises a ``TypeError``, since both take SVI steps.
+The :attr:`~aimz.ImpactModel.posterior` property holds the samples combined across all chains, whereas returned output trees preserve the ``chain`` dimension so chain-aware diagnostics such as R-hat work on them directly.
 Generate posterior predictive samples with :meth:`~aimz.ImpactModel.predict` or :meth:`~aimz.ImpactModel.predict_on_batch`.
 
 .. jupyter-execute::

@@ -34,7 +34,7 @@ Quick Install
 
       .. code-block:: sh
 
-         conda install conda-forge::aimz
+         conda install -c conda-forge aimz
 
       Installs the CPU version from conda-forge.
       GPU support via conda is not yet available, so use pip for GPU installs.

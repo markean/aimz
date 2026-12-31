@@ -3,7 +3,7 @@ MLflow Integration
 
 MLflow_ is an open-source platform for managing the end-to-end machine learning lifecycle (experiment tracking, model packaging, and deployment).
 aimz integrates with MLflow through the ``aimz.mlflow`` subpackage for automatic run logging and model packaging.
-This guide covers autologging, manual model saving and loading, and serving through the PyFunc interface.
+This guide covers autologging, manual model saving and loading, and serving through the pyfunc interface.
 
 The integration offers two complementary layers:
 
@@ -15,8 +15,8 @@ The integration offers two complementary layers:
    Install it with ``pip install "aimz[mlflow]"``.
 
 
-Auto Logging
-------------
+Autologging
+-----------
 Enable autologging before you instantiate or fit a model (inside an active MLflow run or letting autolog manage the run):
 
 .. code-block:: python
@@ -81,16 +81,12 @@ Artifacts
   - Optional input example and signature (if ``log_input_examples`` or ``log_model_signatures`` are enabled and ``log_models=True``), where:
 
     + An input example is copied from the first few observations of the data passed to :meth:`~aimz.ImpactModel.fit` or :meth:`~aimz.ImpactModel.fit_on_batch`, before training starts.
-    + If the first positional argument (``X``) is an :class:`~aimz.utils.data.ArrayLoader`, the example is built from its underlying arrays except for the output variable.
+    + If ``X`` is an :class:`~aimz.utils.data.ArrayLoader`, the example is built from its underlying arrays except for the output variable.
     + A signature is inferred by running a short forward pass through :meth:`~aimz.ImpactModel.predict` on the input example, with the ``progress``, ``return_datatree``, and ``seed`` parameters recorded in the signature so they can be passed at inference time.
     + Non-array keyword arguments passed to the kernel, such as a scalar hyperparameter, are logged as parameters.
       Booleans, integers, floats, and strings are also recorded in the signature with their training values as defaults, so predictions through the pyfunc interface use those values unless ``params`` overrides them.
-      Other non-array values are left out of the example and the signature: if the kernel requires such an argument, no signature is inferred and the argument goes in the dict input when predicting, and if the kernel gives it a default, predictions through the pyfunc interface use that default.
-
-
-.. note::
-   The autologging implementation may evolve.
-   Pin versions in production pipelines for stability.
+      Other non-array values are left out of the example and the signature: if the kernel requires such an argument, no signature is inferred and you pass the argument in the dict input when predicting.
+      If the kernel gives it a default, predictions through the pyfunc interface use that default.
 
 
 Custom Logging
@@ -124,7 +120,7 @@ Here is an example to save and reload a model manually:
 The input example must be NumPy arrays.
 If the kernel takes additional array inputs, pass a dict of arrays such as ``{"X": X[:5], "z": z[:5]}`` as the input example.
 Pass ``signature=False`` to disable signature inference entirely.
-MLflow cannot describe the :class:`xarray.DataTree` predictions, so the signature records the output as ``any``, and the warning MLflow logs about the output schema is expected.
+MLflow cannot describe the :external:class:`xarray.DataTree` predictions, so the signature records the output as ``any``, and the warning MLflow logs about the output schema is expected.
 Extra files can be bundled into the model directory with the ``extra_files`` argument of :func:`~aimz.mlflow.save_model` and :func:`~aimz.mlflow.log_model`.
 
 .. note::
@@ -177,17 +173,17 @@ Logging directly to an active MLflow run:
 
 PyFunc Interface
 ----------------
-Models saved or logged with aimz.mlflow can be loaded as generic MLflow PyFunc models.
-You can use :func:`mlflow.pyfunc.load_model` to load them and call ``predict`` in a standard way.
+Models saved or logged with ``aimz.mlflow`` can be loaded as generic MLflow pyfunc models.
+You can use :external:func:`mlflow.pyfunc.load_model` to load them and call ``predict`` in a standard way.
 
 .. code-block:: python
 
     import mlflow.pyfunc
 
-    # Load the model as a generic PyFunc model
+    # Load the model as a generic pyfunc model
     pyfunc_model = mlflow.pyfunc.load_model(model_uri)
 
-    # Using the PyFunc interface:
+    # Using the pyfunc interface:
     # For multiple array inputs, pass a dict of arrays
     preds = pyfunc_model.predict({"X": X_new, "z": z_new})
 
@@ -202,7 +198,7 @@ Under the hood the pyfunc wrapper delegates to :meth:`~aimz.ImpactModel.predict`
 
 Serving
 ~~~~~~~
-Predictions are returned as an :class:`xarray.DataTree`, which MLflow cannot serialize for serving with ``mlflow models serve`` or batch scoring with :func:`mlflow.models.predict`.
+Predictions are returned as an :external:class:`xarray.DataTree`, which MLflow cannot serialize for serving with ``mlflow models serve`` or batch scoring with :external:func:`mlflow.models.predict`.
 For those, pass ``return_datatree=False`` through ``params``: the predictive group is then returned as a dictionary mapping each site to an array with the chain, draw, and observation axes.
 Record the parameter in the signature when saving, so that it is the default of the served model:
 
@@ -228,11 +224,10 @@ Recorded in the signature like ``return_datatree``, the seed is the default of e
 
 Environment & Dependencies
 --------------------------
-When saving a model with aimz.mlflow, both a Conda environment (``conda.yaml``) and a ``python_env.yaml`` are exported, along with pinned requirements.
-Helper functions:
+When saving a model with ``aimz.mlflow``, both a Conda environment (``conda.yaml``) and a ``python_env.yaml`` are exported, along with pinned requirements.
+The following helper functions return the minimal set of packages (optionally including ``cloudpickle``) needed to load and run the model:
 
 * :func:`~aimz.mlflow.get_default_pip_requirements`
 * :func:`~aimz.mlflow.get_default_conda_env`
 
-provide the minimal set of packages (optionally including ``cloudpickle``) needed to unpickle the model.
 Additional dependencies required for inference may be automatically added by inspecting the model during saving.
