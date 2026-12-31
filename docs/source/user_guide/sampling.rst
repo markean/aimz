@@ -11,12 +11,12 @@ aimz provides three sets of explicit sampling methods from the :class:`~aimz.Imp
 3. **Posterior Predictive Sampling**: :meth:`~aimz.ImpactModel.sample_posterior_predictive_on_batch` and :meth:`~aimz.ImpactModel.sample_posterior_predictive`.
 
 By default, these methods return results as an :external:class:`xarray.DataTree`, with the relevant group labeled as ``prior_predictive``, ``posterior``, or ``posterior_predictive``.
-For some methods, setting ``return_datatree=False`` instead returns a :class:`dict`.
+For :meth:`~aimz.ImpactModel.sample` and the ``*_on_batch`` methods, setting ``return_datatree=False`` returns a :class:`dict` instead.
 
 The prior predictive sampling methods perform forward sampling based on the model's prior specification in the ``kernel`` and are not part of the standard training and inference workflow (:meth:`~aimz.ImpactModel.fit`/:meth:`~aimz.ImpactModel.predict`), making them particularly useful for conducting prior predictive checks.
 
 Unlike :meth:`~aimz.ImpactModel.fit` or :meth:`~aimz.ImpactModel.fit_on_batch`, :meth:`~aimz.ImpactModel.sample` does not modify the internal ``posterior`` attribute.
-It is primarily intended for drawing posterior samples from a fitted model using variational inference.
+Under variational inference, it draws fresh posterior samples from the fitted guide; under MCMC, it continues the chain from its last state.
 To update the stored posterior without retraining, pass the dictionary returned by :meth:`~aimz.ImpactModel.sample` (with ``return_datatree=False``) to :meth:`~aimz.ImpactModel.set_posterior_sample`.
 
 The posterior predictive sampling methods serve as convenient aliases for :meth:`~aimz.ImpactModel.predict_on_batch` and :meth:`~aimz.ImpactModel.predict`, respectively.
@@ -43,7 +43,7 @@ The posterior predictive sampling methods serve as convenient aliases for :meth:
 
 \
 
-A minimal linear regression model and synthetic data are defined as an example below.
+The example below uses a minimal linear regression model and synthetic data.
 
 .. jupyter-execute::
     :hide-output:
@@ -83,7 +83,7 @@ A minimal linear regression model and synthetic data are defined as an example b
 Prior Predictive Sampling
 -------------------------
 
-Before training the model, we draw prior predictive samples and visualize the prior predictive distribution:
+Before training the model, draw prior predictive samples and visualize the prior predictive distribution:
 
 .. jupyter-execute::
 
@@ -95,9 +95,9 @@ Before training the model, we draw prior predictive samples and visualize the pr
 Posterior Sampling
 ------------------
 
-We first train the model using variational inference, drawing only a single posterior sample for demonstration purposes.
-After fitting, we call :meth:`~aimz.ImpactModel.sample` to generate 100 posterior samples for further analysis.
-Setting ``return_datatree=False`` ensures that the results are returned as a dictionary rather than an :external:class:`xarray.DataTree`.
+First train the model using variational inference, drawing only a single posterior sample for demonstration purposes.
+After fitting, call :meth:`~aimz.ImpactModel.sample` to generate 100 posterior samples for further analysis.
+Setting ``return_datatree=False`` returns the results as a dictionary rather than an :external:class:`xarray.DataTree`.
 
 .. jupyter-execute::
 
@@ -106,7 +106,7 @@ Setting ``return_datatree=False`` ensures that the results are returned as a dic
 
 \
 
-We pass posterior samples to :meth:`~aimz.ImpactModel.set_posterior_sample` to update the model's internal ``posterior``:
+Pass those posterior samples to :meth:`~aimz.ImpactModel.set_posterior_sample` to update the model's internal ``posterior``:
 
 .. jupyter-execute::
 
@@ -116,7 +116,7 @@ We pass posterior samples to :meth:`~aimz.ImpactModel.set_posterior_sample` to u
 Posterior Predictive Sampling
 -----------------------------
 
-We draw posterior predictive samples from the fitted model using :meth:`~aimz.ImpactModel.sample_posterior_predictive_on_batch`, though the same results can be obtained with :meth:`~aimz.ImpactModel.predict_on_batch` (or :meth:`~aimz.ImpactModel.predict`).
+Draw posterior predictive samples from the fitted model using :meth:`~aimz.ImpactModel.sample_posterior_predictive_on_batch`, though :meth:`~aimz.ImpactModel.predict_on_batch` (or :meth:`~aimz.ImpactModel.predict`) gives the same results.
 The posterior group now contains 100 posterior samples.
 
 .. jupyter-execute::
@@ -126,7 +126,7 @@ The posterior group now contains 100 posterior samples.
 
 \
 
-We join the ``posterior_predictive`` group from ``dt_posterior_predictive`` to the ``dt`` containing the ``prior_predictive`` group, and also add the ``observed_data`` as a new group to visualize the posterior predictive distribution.
+Attach the ``posterior_predictive`` group from ``dt_posterior_predictive`` and the ``observed_data`` group to ``dt`` to visualize the posterior predictive distribution.
 
 .. jupyter-execute::
 

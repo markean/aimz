@@ -144,7 +144,7 @@ The means (for numeric covariates) and within-row proportions (for categorical c
    Regarding causal identification, randomization ensures that treatment assignment is independent of potential outcomes, giving us **ignorability** (no confounding) and **positivity** by design.
    **Consistency** (a customer's observed outcome equals the potential outcome under the assigned treatment) and **no interference** (one customer's treatment does not affect another's outcome) are not guaranteed by randomization and must be argued on domain grounds.
 
-We encode the treatment segment as an integer, one-hot encode the categorical covariates, standardize the continuous ones for better sampling, and pack everything into JAX arrays.
+We encode the treatment segment as an integer, dummy-encode the categorical covariates, standardize the continuous ones for better sampling, and pack everything into JAX arrays.
 
 .. jupyter-execute::
 
@@ -232,9 +232,9 @@ Estimating Treatment Effects on Conversion
 
 With the fitted model in hand, we now estimate treatment effects.
 :meth:`~aimz.ImpactModel.estimate_effect` takes two scenarios, each a dict of keyword arguments that would be passed to the underlying prediction method.
-For every posterior draw, it generates predictions under both scenarios, subtracts baseline from intervention, and returns per-observation differences as an :class:`~xarray.DataTree`.
+For every posterior draw, it generates predictions under both scenarios, subtracts baseline from intervention, and returns per-observation differences as an :external:class:`~xarray.DataTree`.
 
-Because ``segment`` is a function argument rather than a :func:`~numpyro.primitives.sample` site, each counterfactual scenario is specified by passing the desired treatment value directly, here one value for every customer.
+Because ``segment`` is a function argument rather than a :external:func:`~numpyro.primitives.sample` site, each counterfactual scenario is specified by passing the desired treatment value directly, here a single value applied to every customer.
 Each campaign is compared with the control group.
 
 .. jupyter-execute::
@@ -276,7 +276,7 @@ We use it here to print MCMC diagnostics.
 \
 
 The posterior predictive check verifies that the model reproduces the observed conversion rates, overall and per treatment arm.
-:meth:`~aimz.ImpactModel.predict_on_batch` generates posterior predictive samples and returns an :class:`~xarray.DataTree`.
+:meth:`~aimz.ImpactModel.predict_on_batch` generates posterior predictive samples and returns an :external:class:`~xarray.DataTree`.
 
 .. jupyter-execute::
 
@@ -376,7 +376,7 @@ The right panel, restricted to buyers, shows a right-skewed but roughly continuo
 We use a **hurdle model** with two components: a Bernoulli gate for whether the customer purchases at all, and a log-normal distribution for the spend amount conditional on purchasing.
 
 This model demonstrates how :class:`~aimz.ImpactModel` handles custom likelihoods.
-Because the hurdle likelihood does not decompose into a single :func:`~numpyro.primitives.sample` statement, we compute the log-likelihood manually and register it with :func:`~numpyro.primitives.factor` during fitting.
+Because the hurdle likelihood does not decompose into a single :external:func:`~numpyro.primitives.sample` statement, we compute the log-likelihood manually and register it with :external:func:`~numpyro.primitives.factor` during fitting.
 At prediction time, we switch to the generative form: sample ``purchase`` from the Bernoulli, sample ``amount`` from the log-normal distribution, and return their product as ``y``.
 
 .. jupyter-execute::

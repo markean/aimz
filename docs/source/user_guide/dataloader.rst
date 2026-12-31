@@ -101,7 +101,7 @@ Storage and Device Transfer
 ---------------------------
 When raw arrays are passed to high-level methods like :meth:`~aimz.ImpactModel.fit` or :meth:`~aimz.ImpactModel.predict`, aimz keeps NumPy ``X`` and ``y`` in host memory and transfers one batch at a time to the device during iteration.
 This allows datasets larger than device memory to be processed without modification.
-When JAX computes on a single accelerator, the default device or the one device of a mesh set with ``jax.set_mesh``, a JAX ``X`` or ``y`` on it that is not committed to a device stays there, and each batch is cut from it there.
+When JAX targets a single accelerator (either the default device or the lone device of a mesh set with ``jax.set_mesh``), an uncommitted JAX ``X`` or ``y`` already on that accelerator stays in place and is sliced there batch by batch.
 Any other JAX ``X`` or ``y``, such as one on the CPU, on another device, or committed by :external:func:`jax.device_put` with a device or a sharding, is converted to NumPy at this stage, and its original placement is not preserved.
 Per-observation keyword arrays keep the backend they were given, so a JAX array stays on its device, and lists become NumPy arrays.
 The batches a data loader yields are treated the same way: NumPy batches stay on the host until their turn, and each batch is padded for sharding if needed and placed on the model's device or sharding.

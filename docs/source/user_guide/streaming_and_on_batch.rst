@@ -16,8 +16,8 @@ Why Streaming by Default
 ------------------------
 The non-``*_on_batch`` methods default to a streaming (chunked) execution model for several reasons:
 
-* Posterior predictive and prior predictive tensors can scale as ``(#samples x #dims x #posterior_samples x ...)``.
-  Even moderate increases in any axis (time, spatial units, parameter samples) can exceed host or accelerator RAM.
+* Posterior predictive and prior predictive tensors can scale as ``(num_samples x n_obs x ...)``.
+  Even moderate increases in any axis (observations, event dimensions, posterior draws) can exceed host or accelerator RAM.
 * Using ``batch_size`` with chunked iteration limits peak memory and prevents out-of-memory errors.
 * The persistent store creates an artifact you can reopen without rerunning inference.
   The dimension names and the group's attributes are stored with the arrays; coordinates are re-derived when the tree is rebuilt (see :ref:`reopening-persisted-outputs`).
@@ -31,7 +31,7 @@ Comparison
 Streaming variants target larger datasets, enable chunked processing, multi-device parallelism, and, with the persistent store, stable artifact generation.
 These methods iterate over the input in chunks, whether it is an array or a data loader you supply (see :doc:`dataloader`), and decouple sampling from result handling, enabling concurrent execution.
 Outputs consolidate into a single lazy, Dask_-backed :external:class:`xarray.DataTree` whose chunks live in a Zarr_ store or directly in host memory, depending on the result store.
-On-batch variants, in contrast, favor minimal overhead, immediate return, and greater flexibility when posterior sample shapes are not shard-friendly.
+On-batch variants, in contrast, favor minimal overhead, immediate return, and single-pass execution without streaming constraints.
 
 .. seealso::
 
@@ -51,10 +51,10 @@ Feature Summary
      - Medium to large
      - Medium to large (result fits host RAM)
      - Small to moderate
-   * - Supported use cases
-     - Standard models
-     - Standard models
-     - Broader model support
+   * - Supported models
+     - Fixed site shapes (array inputs rerun under ``draw`` when needed)
+     - Fixed site shapes (array inputs rerun under ``draw`` when needed)
+     - Single-batch models, including non-streamable outputs
    * - Peak memory usage
      - Chunk-bounded
      - Full result resident
@@ -146,7 +146,8 @@ Passing Keyword Arguments
 The streaming methods and :meth:`~aimz.ImpactModel.fit` give each keyword argument one of two roles:
 
 * **Per-observation:** an array whose leading axis matches ``X`` is split into batches and sharded together with ``X``.
-  A list or tuple with one entry per observation is stacked into a NumPy array and batched the same way; if its entries have ragged shapes that NumPy cannot stack, the call raises a ``ValueError`` (pad them into an array, or wrap a sequence that matches ``len(X)`` by chance in a dictionary).
+  A list or tuple with one entry per observation is stacked into a NumPy array and batched the same way.
+  If its entries have ragged shapes that NumPy cannot stack, the call raises a ``ValueError`` (pad them into an array, or wrap a sequence that matches ``len(X)`` by chance in a dictionary).
   With a data loader, the loader's fields play this role.
 * **Constant:** every other value is passed whole to every batch:
 
@@ -180,7 +181,7 @@ Quick Recommendations
 * Small data, rapid iteration, CI, or read-only / ephemeral filesystem: use on-batch (``*_on_batch``), or streaming with ``store="memory"``, which also writes nothing.
 * If :meth:`~aimz.ImpactModel.predict` warns that posterior sites are as long as the number of observations, it automatically reruns under ``shard_axis="draw"``.
   Pass ``shard_axis="draw"`` explicitly to silence the warning.
-  For posterior shapes that remain incompatible with chunked execution, call :meth:`~aimz.ImpactModel.predict_on_batch` directly.
+  For a small input or an output that cannot stream (such as an empty ``factor`` site under the persistent store), call :meth:`~aimz.ImpactModel.predict_on_batch` directly.
 * The kernel computes across observations with array operations, such as a cumulative sum, a lag, or a position from ``jnp.arange(X.shape[0])``: pass ``shard_axis="draw"`` or use on-batch, since batches and devices otherwise split the observations without a warning; see :ref:`faq-cross-observation`.
 * Custom training loop: iterate with :meth:`~aimz.ImpactModel.train_on_batch`.
 * Need multi-device (sharding) execution: streaming; see :doc:`sharding` for choosing ``shard_axis``.
@@ -312,7 +313,6 @@ To reconstruct the same :external:class:`xarray.DataTree` from the files alone, 
     dt["posterior_predictive"] = xr.DataTree(ds)
 
 The attributes the tree carries, such as the sampling key, make a reopened scenario comparable in :meth:`~aimz.ImpactModel.estimate_effect` like a fresh one.
-
 
 The ``posterior`` subtree is likewise not stored in a predictive output: aimz attaches it from the in-memory model when it builds the tree.
 Persist the model itself (see :doc:`model_persistence`) or keep :meth:`~aimz.ImpactModel.sample`'s return value if you need the posterior alongside the files.
